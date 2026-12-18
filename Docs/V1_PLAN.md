@@ -229,7 +229,7 @@ Frontend/src/
 ## 8. Infrastructure & Local Dev (`docker-compose.yml` & `run.sh`)
 
 - **`docker-compose.yml`:** Provisions **PostgreSQL 16 + `pgvector`** and **MinIO** (local S3-compatible bucket + auto-init bucket creation) so open-source contributors can run the full stack with zero cloud dependencies.
-- **`run.sh`:** Single command to check `.env`, start infra containers (if needed), run Alembic migrations, and launch FastAPI (`uvicorn`) + Vite (`npm run dev`) cleanly.
+- **`run.sh`:** Single command to check `.env`, start infra containers (if needed), run Alembic migrations, and launch FastAPI (`uvicorn` on port `4904`) + Vite (`npm run dev` on port `4905`) cleanly.
 
 ---
 

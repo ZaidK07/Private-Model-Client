@@ -1,0 +1,65 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from app.common.exceptions import register_exception_handlers
+from app.common.tenant import current_account_id
+from app.config import get_settings
+from app.modules.accounts.router import router as accounts_router
+from app.modules.auth.router import router as auth_router
+
+
+class TenantContextMiddleware:
+    """Pure ASGI middleware guaranteeing clean tenant ContextVar isolation per request."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        token = current_account_id.set(None)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            current_account_id.reset(token)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    settings.validate_production_secrets()
+    yield
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(
+        title=settings.app_name,
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(TenantContextMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    register_exception_handlers(app)
+
+    @app.get(f"{settings.api_v1_prefix}/health", tags=["system"])
+    async def health() -> dict[str, str]:
+        return {"status": "ok", "service": "pmc-backend"}
+
+    app.include_router(auth_router, prefix=settings.api_v1_prefix)
+    app.include_router(accounts_router, prefix=settings.api_v1_prefix)
+
+    return app
+
+
+app = create_app()
