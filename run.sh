@@ -14,7 +14,7 @@ if [[ ! -f "$BACKEND_DIR/.env" ]]; then
 fi
 
 if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-  echo "[PMC] Ensuring PostgreSQL (pgvector) & MinIO containers are running..."
+  echo "[PMC] Ensuring PostgreSQL (pgvector) & RustFS S3 containers are running..."
   docker compose -f "$ROOT_DIR/docker-compose.yml" up -d
 fi
 
@@ -30,6 +30,11 @@ if [[ ! -d "$FRONTEND_DIR/node_modules" ]]; then
   (cd "$FRONTEND_DIR" && npm install)
 fi
 
+if ! "$BACKEND_DIR/.venv/bin/python" -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); b=p.chromium.launch(headless=True); b.close(); p.stop()" >/dev/null 2>&1; then
+  echo "[PMC] Installing Playwright Chromium browser..."
+  "$BACKEND_DIR/.venv/bin/playwright" install chromium
+fi
+
 echo "[PMC] Running Alembic migrations (if database is reachable)..."
 (cd "$BACKEND_DIR" && .venv/bin/alembic upgrade head) || echo "[PMC] Warning: database unreachable; skipping migrations."
 
@@ -41,8 +46,8 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-echo "[PMC] Starting FastAPI Backend on http://127.0.0.1:$BACKEND_PORT"
-(cd "$BACKEND_DIR" && .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port "$BACKEND_PORT" --reload) &
+echo "[PMC] Starting FastAPI Backend on http://127.0.0.1:$BACKEND_PORT (auto-reload enabled)"
+(cd "$BACKEND_DIR" && .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port "$BACKEND_PORT" --reload --reload-dir app) &
 BACK_PID=$!
 
 echo "[PMC] Starting Vite Frontend on http://127.0.0.1:$FRONTEND_PORT"
