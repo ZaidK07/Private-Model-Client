@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Globe,
   KeyRound,
+  Plug,
   Plus,
   RefreshCw,
   Shield,
@@ -34,13 +35,14 @@ import { apiFetch, ApiError } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
 import type {
   Account,
+  McpServerConfig,
   ProviderConfig,
   ProviderType,
   RefreshSession,
   ToolSettings,
 } from "@/types/api";
 
-type SettingsTab = "providers" | "tools" | "profile" | "security";
+type SettingsTab = "providers" | "tools" | "mcp" | "profile" | "security";
 
 const PROVIDER_OPTIONS: { value: ProviderType; label: string }[] = [
   { value: "openai", label: "OpenAI" },
@@ -83,6 +85,7 @@ export function SettingsPage() {
           items={[
             { id: "providers", label: "Model Providers", icon: <KeyRound className="h-3.5 w-3.5" /> },
             { id: "tools", label: "Search & Models", icon: <Globe className="h-3.5 w-3.5" /> },
+            { id: "mcp", label: "MCP Servers", icon: <Plug className="h-3.5 w-3.5" /> },
             { id: "profile", label: "Instructions", icon: <UserCog className="h-3.5 w-3.5" /> },
             { id: "security", label: "Security", icon: <Shield className="h-3.5 w-3.5" /> },
           ]}
@@ -91,6 +94,7 @@ export function SettingsPage() {
 
       {tab === "providers" && <ProvidersSection />}
       {tab === "tools" && <ToolsSettingsSection />}
+      {tab === "mcp" && <McpServersSection />}
       {tab === "profile" && <ProfileSection />}
       {tab === "security" && <SecuritySection />}
     </div>
@@ -666,6 +670,185 @@ function SecuritySection() {
           )}
         </CardBody>
       </Card>
+    </div>
+  );
+}
+
+function McpServersSection() {
+  const qc = useQueryClient();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [transport, setTransport] = useState<"streamable_http" | "sse">("streamable_http");
+  const [url, setUrl] = useState("");
+  const [authHeader, setAuthHeader] = useState("");
+  const [requireApproval, setRequireApproval] = useState(true);
+
+  const { data: servers = [], isLoading } = useQuery({
+    queryKey: ["mcp-servers"],
+    queryFn: () => apiFetch<McpServerConfig[]>("/mcp"),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<McpServerConfig>("/mcp", {
+        method: "POST",
+        body: JSON.stringify({
+          name,
+          transport,
+          url,
+          headers: authHeader.trim() ? { Authorization: authHeader.trim() } : null,
+          require_approval: requireApproval,
+        }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["mcp-servers"] });
+      setModalOpen(false);
+      setName("");
+      setUrl("");
+      setAuthHeader("");
+      toast.success("MCP server added");
+    },
+    onError: (err) => toast.error("Failed to add MCP server", err instanceof Error ? err.message : undefined),
+  });
+
+  const discoverMutation = useMutation({
+    mutationFn: (id: string) => apiFetch<McpServerConfig>(`/mcp/${id}/discover`, { method: "POST" }),
+    onSuccess: (srv) => {
+      qc.invalidateQueries({ queryKey: ["mcp-servers"] });
+      toast.success(`Discovered ${srv.tools.length} tools`, srv.name);
+    },
+    onError: (err) => toast.error("MCP discovery failed", err instanceof Error ? err.message : undefined),
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Record<string, unknown> }) =>
+      apiFetch(`/mcp/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["mcp-servers"] }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/mcp/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["mcp-servers"] }),
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-[var(--text-muted)]">
+          Connect external Streamable HTTP or SSE MCP servers. Auth headers are AES-256-GCM encrypted.
+        </p>
+        <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setModalOpen(true)}>
+          Add MCP Server
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <Skeleton className="h-28" />
+      ) : servers.length === 0 ? (
+        <EmptyState
+          icon={<Plug className="h-5 w-5" />}
+          title="No MCP servers configured"
+          description="Attach external Model Context Protocol servers to extend PMC with custom tools."
+          action={
+            <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setModalOpen(true)}>
+              Add MCP Server
+            </Button>
+          }
+        />
+      ) : (
+        <div className="grid gap-3">
+          {servers.map((srv) => (
+            <Card key={srv.id}>
+              <CardBody className="flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold">{srv.name}</span>
+                    <Badge tone="brand">{srv.transport}</Badge>
+                    {srv.require_approval && <Badge tone="warning">Click-to-approve</Badge>}
+                    <Badge tone="neutral">{srv.tools.length} tools</Badge>
+                  </div>
+                  <p className="truncate text-xs text-[var(--text-muted)]">{srv.url}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                    loading={discoverMutation.isPending}
+                    onClick={() => discoverMutation.mutate(srv.id)}
+                  >
+                    Discover Tools
+                  </Button>
+                  <Switch
+                    checked={srv.is_enabled}
+                    onChange={(is_enabled) =>
+                      toggleMutation.mutate({ id: srv.id, patch: { is_enabled } })
+                    }
+                  />
+                  <IconButton
+                    label="Delete MCP server"
+                    variant="danger"
+                    icon={<Trash2 className="h-4 w-4" />}
+                    onClick={() => deleteMutation.mutate(srv.id)}
+                  />
+                </div>
+              </CardBody>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Add MCP Server"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button loading={createMutation.isPending} onClick={() => createMutation.mutate()}>
+              Save Server
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Input
+            label="Server Name"
+            placeholder="e.g. GitHub MCP"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Select
+            label="Transport"
+            options={[
+              { value: "streamable_http", label: "Streamable HTTP" },
+              { value: "sse", label: "Server-Sent Events (SSE)" },
+            ]}
+            value={transport}
+            onChange={(e) => setTransport(e.target.value as "streamable_http" | "sse")}
+          />
+          <Input
+            label="Endpoint URL"
+            placeholder="https://mcp.example.com/mcp"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <Input
+            label="Authorization Header (optional, encrypted)"
+            type="password"
+            placeholder="Bearer ..."
+            value={authHeader}
+            onChange={(e) => setAuthHeader(e.target.value)}
+          />
+          <Switch
+            checked={requireApproval}
+            onChange={setRequireApproval}
+            label="Require click-to-approve before running tools"
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

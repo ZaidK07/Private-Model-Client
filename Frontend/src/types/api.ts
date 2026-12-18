@@ -162,3 +162,85 @@ export interface StoredFile {
   has_extracted_text: boolean;
   created_at: string;
 }
+
+export interface ToolInfo {
+  name: string;
+  category: string;
+  description: string;
+  requires_approval: boolean;
+}
+
+export interface Agent {
+  id: string;
+  name: string;
+  description: string | null;
+  avatar_emoji: string;
+  system_prompt: string;
+  default_provider_id: string | null;
+  default_model_id: string | null;
+  temperature: number | null;
+  max_tokens: number | null;
+  enabled_tools: string[] | null;
+  enabled_mcp_ids: string[];
+  memory_enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AccountMemory {
+  id: string;
+  agent_id: string | null;
+  content_md: string;
+  version: number;
+  last_distilled_chat_id: string | null;
+  updated_at: string;
+}
+
+export interface KnowledgeDocument {
+  id: string;
+  agent_id: string | null;
+  stored_file_id: string;
+  title: string;
+  chunk_count: number;
+  status: string;
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface KnowledgeSearchHit {
+  chunk_id: string;
+  document_id: string;
+  document_title: string;
+  chunk_index: number;
+  content: string;
+  score: number;
+}
+
+export interface McpServerConfig {
+  id: string;
+  name: string;
+  transport: "streamable_http" | "sse";
+  url: string;
+  has_headers: boolean;
+  is_enabled: boolean;
+  require_approval: boolean;
+  tools: { name: string; description?: string }[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UsageEvent {
+  id: string;
+  chat_id: string | null;
+  agent_id: string | null;
+  provider_type: string;
+  model_id: string;
+  call_type: string;
+  input_tokens: number;
+  output_tokens: number;
+  cached_tokens: number;
+  reasoning_tokens: number;
+  latency_ms: number;
+  estimated_cost_usd: string;
+  created_at: string;
+}

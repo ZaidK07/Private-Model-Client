@@ -9,9 +9,13 @@ from app.common.exceptions import register_exception_handlers
 from app.common.tenant import current_account_id
 from app.config import get_settings
 from app.modules.accounts.router import router as accounts_router
+from app.modules.agents.router import router as agents_router
 from app.modules.auth.router import router as auth_router
 from app.modules.chats.router import router as chats_router
 from app.modules.files.router import router as files_router
+from app.modules.knowledge.router import router as knowledge_router
+from app.modules.mcp.router import router as mcp_router
+from app.modules.memory.router import router as memory_router
 from app.modules.providers.router import router as providers_router
 from app.modules.usage.router import router as usage_router
 
@@ -66,6 +70,10 @@ def create_app() -> FastAPI:
     app.include_router(files_router, prefix=settings.api_v1_prefix)
     app.include_router(usage_router, prefix=settings.api_v1_prefix)
     app.include_router(chats_router, prefix=settings.api_v1_prefix)
+    app.include_router(agents_router, prefix=settings.api_v1_prefix)
+    app.include_router(memory_router, prefix=settings.api_v1_prefix)
+    app.include_router(knowledge_router, prefix=settings.api_v1_prefix)
+    app.include_router(mcp_router, prefix=settings.api_v1_prefix)
 
     return app
 

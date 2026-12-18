@@ -26,6 +26,7 @@ import {
   IconButton,
   Input,
   Modal,
+  Select,
   Skeleton,
   Textarea,
   toast,
@@ -41,6 +42,7 @@ import { apiFetch, authorizedFetchRaw } from "@/lib/api";
 import { streamSsePost } from "@/lib/sse";
 import { useAuthStore } from "@/stores/authStore";
 import type {
+  Agent,
   ArtifactRecord,
   Chat,
   ChatDetail,
@@ -64,6 +66,7 @@ export function ChatPage() {
 
   const [selectedProviderId, setSelectedProviderId] = useState("");
   const [selectedModelId, setSelectedModelId] = useState("");
+  const [selectedAgentId, setSelectedAgentId] = useState("");
 
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingThinking, setStreamingThinking] = useState("");
@@ -87,6 +90,11 @@ export function ChatPage() {
     queryFn: () => apiFetch<ProviderConfig[]>("/providers"),
   });
 
+  const { data: agents = [] } = useQuery({
+    queryKey: ["agents"],
+    queryFn: () => apiFetch<Agent[]>("/agents"),
+  });
+
   const { data: chats = [], isLoading: chatsLoading } = useQuery({
     queryKey: ["chats", searchQuery],
     queryFn: () =>
@@ -99,8 +107,11 @@ export function ChatPage() {
     enabled: Boolean(chatId),
   });
 
-  // Initialize default provider & model selection
+  // Initialize default provider, model & agent selection
   useEffect(() => {
+    if (chatDetail?.chat.agent_id !== undefined) {
+      setSelectedAgentId(chatDetail.chat.agent_id ?? "");
+    }
     if (chatDetail?.chat.provider_id && chatDetail?.chat.model_id) {
       setSelectedProviderId(chatDetail.chat.provider_id);
       setSelectedModelId(chatDetail.chat.model_id);
@@ -224,6 +235,7 @@ export function ChatPage() {
           attachment_file_ids: opts.attachmentIds ?? [],
           provider_id: selectedProviderId || undefined,
           model_id: selectedModelId || undefined,
+          agent_id: selectedAgentId || undefined,
         },
         (evt) => {
           if (evt.event === "thinking_delta") {
@@ -331,6 +343,7 @@ export function ChatPage() {
         body: JSON.stringify({
           provider_id: selectedProviderId || null,
           model_id: selectedModelId || null,
+          agent_id: selectedAgentId || null,
         }),
       });
       targetChatId = created.id;
@@ -585,6 +598,21 @@ export function ChatPage() {
                 setSelectedModelId(mid);
               }}
             />
+            {agents.length > 0 && (
+              <div className="min-w-44">
+                <Select
+                  options={[
+                    { value: "", label: "Default Assistant" },
+                    ...agents.map((a) => ({
+                      value: a.id,
+                      label: `${a.avatar_emoji} ${a.name}`,
+                    })),
+                  ]}
+                  value={selectedAgentId}
+                  onChange={(e) => setSelectedAgentId(e.target.value)}
+                />
+              </div>
+            )}
             {chatDetail?.chat.system_prompt_override && (
               <Badge tone="brand">Custom Prompt Active</Badge>
             )}

@@ -9,6 +9,13 @@ from app.tools.diagrams import ArtifactType, create_visual_artifact
 from app.tools.files import ExportFormat, create_downloadable_file
 from app.tools.image_gen import generate_image_to_s3
 from app.tools.math_time import convert_datetime_timezone, evaluate_math
+from app.tools.memory import (
+    append_living_memory,
+    read_chat_excerpt,
+    read_living_memory,
+    search_knowledge_base,
+    search_past_chats,
+)
 from app.tools.research import get_youtube_transcript, lookup_wikipedia, search_arxiv
 from app.tools.web_extract import extract_url_content, find_in_page, read_page_chunk
 from app.tools.web_search import run_web_search
@@ -70,6 +77,31 @@ BUILTIN_TOOL_CATALOG: list[ToolDefinitionInfo] = [
         "generate_image",
         "media",
         "Generate an image from a prompt using the user's configured image model.",
+    ),
+    ToolDefinitionInfo(
+        "read_memory",
+        "memory",
+        "Read the user's living Markdown memory (including [chat:...] citations).",
+    ),
+    ToolDefinitionInfo(
+        "update_memory",
+        "memory",
+        "Save a durable fact or preference into the user's living Markdown memory.",
+    ),
+    ToolDefinitionInfo(
+        "search_past_chats",
+        "memory",
+        "Search past conversation titles and messages to recall prior discussions.",
+    ),
+    ToolDefinitionInfo(
+        "read_chat_excerpt",
+        "memory",
+        "Read exact messages from a past chat ID cited in living memory.",
+    ),
+    ToolDefinitionInfo(
+        "search_knowledge",
+        "knowledge",
+        "Search uploaded Agent & account Knowledge Base files using hybrid pgvector + FTS.",
     ),
 ]
 
@@ -159,6 +191,28 @@ def build_builtin_tools(
         """Generate an image from a descriptive prompt."""
         return _json_out(await generate_image_to_s3(ctx, prompt=prompt, size=size))
 
+    async def read_memory_tool() -> str:
+        """Read the user's living Markdown memory document."""
+        return _json_out(await read_living_memory(ctx))
+
+    async def update_memory_tool(section: str, fact: str) -> str:
+        """Record a durable user fact or preference into living Markdown memory."""
+        return _json_out(await append_living_memory(ctx, section=section, fact=fact))
+
+    async def search_past_chats_tool(query: str, limit: int = 8) -> str:
+        """Search across the user's prior conversations."""
+        return _json_out(await search_past_chats(ctx.db, query=query, limit=limit))
+
+    async def read_chat_excerpt_tool(chat_id: str, offset: int = 0, limit: int = 20) -> str:
+        """Read full messages from a cited past chat UUID."""
+        return _json_out(
+            await read_chat_excerpt(ctx.db, chat_id=chat_id, offset=offset, limit=limit)
+        )
+
+    async def search_knowledge_tool(query: str, top_k: int = 6) -> str:
+        """Search uploaded Knowledge Base documents using hybrid pgvector + FTS."""
+        return _json_out(await search_knowledge_base(ctx, query=query, top_k=top_k))
+
     all_tools = [
         StructuredTool.from_function(
             coroutine=web_search, name="web_search", description=web_search.__doc__ or ""
@@ -213,6 +267,31 @@ def build_builtin_tools(
             coroutine=generate_image_tool,
             name="generate_image",
             description=generate_image_tool.__doc__ or "",
+        ),
+        StructuredTool.from_function(
+            coroutine=read_memory_tool,
+            name="read_memory",
+            description=read_memory_tool.__doc__ or "",
+        ),
+        StructuredTool.from_function(
+            coroutine=update_memory_tool,
+            name="update_memory",
+            description=update_memory_tool.__doc__ or "",
+        ),
+        StructuredTool.from_function(
+            coroutine=search_past_chats_tool,
+            name="search_past_chats",
+            description=search_past_chats_tool.__doc__ or "",
+        ),
+        StructuredTool.from_function(
+            coroutine=read_chat_excerpt_tool,
+            name="read_chat_excerpt",
+            description=read_chat_excerpt_tool.__doc__ or "",
+        ),
+        StructuredTool.from_function(
+            coroutine=search_knowledge_tool,
+            name="search_knowledge",
+            description=search_knowledge_tool.__doc__ or "",
         ),
     ]
 

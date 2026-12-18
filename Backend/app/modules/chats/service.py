@@ -1,3 +1,4 @@
+import asyncio
 import json
 import time
 from collections import defaultdict
@@ -25,6 +26,7 @@ from app.common.s3 import s3_storage
 from app.common.sse import format_sse
 from app.common.tenant import bind_tenant_context, current_account_id, set_postgres_rls_context
 from app.modules.accounts.models import Account
+from app.modules.agents.models import Agent
 from app.modules.chats.models import Chat, Message, ToolApproval
 from app.modules.chats.schemas import (
     ChatCreate,
@@ -35,10 +37,13 @@ from app.modules.chats.schemas import (
     MessageRead,
 )
 from app.modules.files.models import StoredFile
+from app.modules.mcp.models import McpServerConfig
+from app.modules.memory.service import distill_chat_background, get_or_create_memory
 from app.modules.providers.models import ProviderConfig
 from app.modules.providers.service import get_or_create_tool_settings
 from app.modules.usage.service import record_usage_event
 from app.tools import ToolRuntimeContext
+from app.tools.mcp_bridge import build_mcp_tools
 from app.tools.registry import BUILTIN_TOOL_CATALOG, build_builtin_tools
 
 
@@ -392,6 +397,7 @@ async def _assemble_tools_and_system(
     account: Account,
     chat: Chat,
     tool_ctx: ToolRuntimeContext,
+    agent: Agent | None = None,
 ) -> tuple[list[BaseMessage], list[Any], set[str]]:
     sys_parts: list[str] = [
         "You are PMC (Private Model Client), a helpful and accurate AI assistant. "
@@ -402,11 +408,45 @@ async def _assemble_tools_and_system(
         sys_parts.append(f"User Profile:\n{account.profile_bio}")
     if account.global_instructions:
         sys_parts.append(f"Global Instructions:\n{account.global_instructions}")
+    if agent and agent.system_prompt:
+        sys_parts.append(f"Agent Persona ({agent.name}):\n{agent.system_prompt}")
     if chat.system_prompt_override:
         sys_parts.append(f"Chat Instructions:\n{chat.system_prompt_override}")
 
-    tools = build_builtin_tools(tool_ctx)
+    # Inject Living Markdown Memory when enabled
+    if agent is None or agent.memory_enabled:
+        mem = await get_or_create_memory(db, agent_id=None)
+        if mem.content_md.strip():
+            sys_parts.append(
+                "Living User Memory (contains `[chat:<uuid> | ...]` citations; "
+                "call `read_chat_excerpt` or `search_past_chats` whenever deeper prior context "
+                "is helpful):\n" + mem.content_md[:8000]
+            )
+        if agent is not None:
+            agent_mem = await get_or_create_memory(db, agent_id=agent.id)
+            if agent_mem.content_md.strip():
+                sys_parts.append(f"Agent Notes:\n{agent_mem.content_md[:4000]}")
+
+    enabled_names = (
+        set(agent.enabled_tools_json)
+        if agent is not None and agent.enabled_tools_json is not None
+        else None
+    )
+    tools = build_builtin_tools(tool_ctx, enabled_names=enabled_names)
     requires_approval = {t.name for t in BUILTIN_TOOL_CATALOG if t.requires_approval}
+
+    # Attach MCP tools configured by the user (filtered by Agent if specified)
+    mcp_stmt = select(McpServerConfig).where(McpServerConfig.is_enabled.is_(True))
+    if agent is not None and agent.enabled_mcp_ids_json:
+        mcp_ids = [UUID(x) for x in agent.enabled_mcp_ids_json]
+        mcp_stmt = mcp_stmt.where(McpServerConfig.id.in_(mcp_ids))
+    elif agent is not None and agent.enabled_mcp_ids_json == []:
+        mcp_stmt = mcp_stmt.where(McpServerConfig.id.is_(None))
+    mcp_servers = list((await db.execute(mcp_stmt)).scalars().all())
+    mcp_tools, mcp_approvals = build_mcp_tools(tool_ctx, mcp_servers)
+    tools.extend(mcp_tools)
+    requires_approval.update(mcp_approvals)
+
     return [SystemMessage(content="\n\n".join(sys_parts))], tools, requires_approval
 
 
@@ -425,9 +465,22 @@ async def stream_chat_turn(
             with bind_tenant_context(account_id):
                 await set_postgres_rls_context(db, account_id)
                 chat = await get_chat(db, chat_id)
+                if payload.agent_id is not None:
+                    chat.agent_id = payload.agent_id
 
-                chosen_provider_id = payload.provider_id or chat.provider_id
-                chosen_model_id = payload.model_id or chat.model_id
+                agent: Agent | None = None
+                if chat.agent_id is not None:
+                    a_res = await db.execute(select(Agent).where(Agent.id == chat.agent_id))
+                    agent = a_res.scalar_one_or_none()
+
+                chosen_provider_id = (
+                    payload.provider_id
+                    or chat.provider_id
+                    or (agent.default_provider_id if agent else None)
+                )
+                chosen_model_id = (
+                    payload.model_id or chat.model_id or (agent.default_model_id if agent else None)
+                )
                 provider, model_id = await _resolve_provider_and_model(
                     db, provider_id=chosen_provider_id, model_id=chosen_model_id
                 )
@@ -506,7 +559,7 @@ async def stream_chat_turn(
                     agent_id=chat.agent_id,
                 )
                 sys_msgs, tools, requires_approval = await _assemble_tools_and_system(
-                    db, account=account, chat=chat, tool_ctx=tool_ctx
+                    db, account=account, chat=chat, tool_ctx=tool_ctx, agent=agent
                 )
 
                 lc_messages: list[BaseMessage] = list(sys_msgs)
@@ -540,6 +593,8 @@ async def stream_chat_turn(
                     provider,
                     account_id=account_id,
                     model_id=model_id,
+                    temperature=agent.temperature if agent else None,
+                    max_tokens=agent.max_tokens if agent else None,
                     streaming=True,
                 )
 
@@ -644,6 +699,9 @@ async def stream_chat_turn(
                     if new_title:
                         yield format_sse("title_updated", {"title": new_title})
 
+                if agent is None or agent.memory_enabled:
+                    asyncio.create_task(distill_chat_background(account_id, chat_id))
+
                 yield format_sse(
                     "run_completed",
                     {
@@ -683,6 +741,10 @@ async def stream_tool_approval_resume(
                     raise ValidationError("This tool approval has already been resolved.")
 
                 chat = await get_chat(db, chat_id)
+                agent: Agent | None = None
+                if chat.agent_id is not None:
+                    a_res = await db.execute(select(Agent).where(Agent.id == chat.agent_id))
+                    agent = a_res.scalar_one_or_none()
                 msg_res = await db.execute(select(Message).where(Message.id == approval.message_id))
                 assistant_msg = msg_res.scalar_one()
 
@@ -698,7 +760,7 @@ async def stream_tool_approval_resume(
                     agent_id=chat.agent_id,
                 )
                 sys_msgs, tools, requires_approval = await _assemble_tools_and_system(
-                    db, account=account, chat=chat, tool_ctx=tool_ctx
+                    db, account=account, chat=chat, tool_ctx=tool_ctx, agent=agent
                 )
                 tool_map = {t.name: t for t in tools}
 
