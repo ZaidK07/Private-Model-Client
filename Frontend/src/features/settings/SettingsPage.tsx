@@ -1,0 +1,671 @@
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Globe,
+  KeyRound,
+  Plus,
+  RefreshCw,
+  Shield,
+  Sparkles,
+  Trash2,
+  UserCog,
+} from "lucide-react";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardBody,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  IconButton,
+  Input,
+  Modal,
+  Select,
+  Skeleton,
+  Switch,
+  Tabs,
+  Textarea,
+  toast,
+} from "@/components/ui";
+import { apiFetch, ApiError } from "@/lib/api";
+import { useAuthStore } from "@/stores/authStore";
+import type {
+  Account,
+  ProviderConfig,
+  ProviderType,
+  RefreshSession,
+  ToolSettings,
+} from "@/types/api";
+
+type SettingsTab = "providers" | "tools" | "profile" | "security";
+
+const PROVIDER_OPTIONS: { value: ProviderType; label: string }[] = [
+  { value: "openai", label: "OpenAI" },
+  { value: "anthropic", label: "Anthropic (Claude)" },
+  { value: "google", label: "Google Gemini" },
+  { value: "mistral", label: "Mistral AI" },
+  { value: "openai_compatible", label: "OpenAI-Compatible (Ollama / OpenRouter / Groq / DeepSeek)" },
+];
+
+const SEARCH_OPTIONS = [
+  { value: "duckduckgo", label: "DuckDuckGo (Zero-config built-in)" },
+  { value: "tavily", label: "Tavily Search (BYOK)" },
+  { value: "brave", label: "Brave Search (BYOK)" },
+  { value: "serper", label: "Serper Google Search (BYOK)" },
+  { value: "exa", label: "Exa AI Search (BYOK)" },
+  { value: "searxng", label: "Self-hosted SearXNG" },
+];
+
+const EXTRACTOR_OPTIONS = [
+  { value: "", label: "Built-in Multi-Stage (HTTP + Trafilatura + Playwright)" },
+  { value: "jina", label: "Pro Fallback: Jina Reader API" },
+  { value: "firecrawl", label: "Pro Fallback: Firecrawl API" },
+];
+
+export function SettingsPage() {
+  const [tab, setTab] = useState<SettingsTab>("providers");
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-[var(--text-primary)]">Settings</h1>
+          <p className="text-sm text-[var(--text-muted)]">
+            Manage encrypted provider keys, web search & extraction, custom instructions, and sessions.
+          </p>
+        </div>
+        <Tabs
+          active={tab}
+          onChange={setTab}
+          items={[
+            { id: "providers", label: "Model Providers", icon: <KeyRound className="h-3.5 w-3.5" /> },
+            { id: "tools", label: "Search & Models", icon: <Globe className="h-3.5 w-3.5" /> },
+            { id: "profile", label: "Instructions", icon: <UserCog className="h-3.5 w-3.5" /> },
+            { id: "security", label: "Security", icon: <Shield className="h-3.5 w-3.5" /> },
+          ]}
+        />
+      </div>
+
+      {tab === "providers" && <ProvidersSection />}
+      {tab === "tools" && <ToolsSettingsSection />}
+      {tab === "profile" && <ProfileSection />}
+      {tab === "security" && <SecuritySection />}
+    </div>
+  );
+}
+
+function ProvidersSection() {
+  const qc = useQueryClient();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [providerType, setProviderType] = useState<ProviderType>("openai");
+  const [label, setLabel] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [modelsText, setModelsText] = useState("");
+  const [isDefault, setIsDefault] = useState(false);
+
+  const { data: providers, isLoading } = useQuery({
+    queryKey: ["providers"],
+    queryFn: () => apiFetch<ProviderConfig[]>("/providers"),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<ProviderConfig>("/providers", {
+        method: "POST",
+        body: JSON.stringify({
+          provider_type: providerType,
+          label: label || providerType.toUpperCase(),
+          api_key: apiKey || null,
+          base_url: baseUrl || null,
+          models: modelsText
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          is_default: isDefault,
+        }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["providers"] });
+      toast.success("Provider added", "API key encrypted with AES-256-GCM.");
+      setModalOpen(false);
+      setLabel("");
+      setApiKey("");
+      setBaseUrl("");
+      setModelsText("");
+      setIsDefault(false);
+    },
+    onError: (err) => toast.error("Failed to save provider", err instanceof Error ? err.message : undefined),
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: ({ id, is_enabled }: { id: string; is_enabled: boolean }) =>
+      apiFetch<ProviderConfig>(`/providers/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_enabled }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["providers"] }),
+  });
+
+  const discoverMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<{ models: string[]; source: string }>(`/providers/${id}/discover-models`, {
+        method: "POST",
+      }),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["providers"] });
+      toast.success(`Loaded ${res.models.length} models`, `Source: ${res.source}`);
+    },
+    onError: (err) => toast.error("Model discovery failed", err instanceof Error ? err.message : undefined),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/providers/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["providers"] });
+      toast.info("Provider removed");
+    },
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-[var(--text-muted)]">
+          Keys are encrypted per-account at rest and never returned in full after saving.
+        </p>
+        <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setModalOpen(true)}>
+          Add Provider
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-3">
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+        </div>
+      ) : !providers?.length ? (
+        <EmptyState
+          icon={<KeyRound className="h-5 w-5" />}
+          title="No model providers configured"
+          description="Add an OpenAI, Anthropic, Gemini, Mistral, or OpenAI-compatible key to start chatting."
+          action={
+            <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setModalOpen(true)}>
+              Add your first provider
+            </Button>
+          }
+        />
+      ) : (
+        <div className="grid gap-3">
+          {providers.map((p) => (
+            <Card key={p.id}>
+              <CardBody className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold text-[var(--text-primary)]">{p.label}</span>
+                    <Badge tone="brand">{p.provider_type}</Badge>
+                    {p.is_default && <Badge tone="success">Default</Badge>}
+                    {p.key_preview && (
+                      <code className="rounded-md bg-[var(--bg-subtle)] px-2 py-0.5 text-xs text-[var(--text-muted)]">
+                        {p.key_preview}
+                      </code>
+                    )}
+                  </div>
+                  {p.base_url && (
+                    <p className="truncate text-xs text-[var(--text-muted)]">{p.base_url}</p>
+                  )}
+                  <p className="text-xs text-[var(--text-muted)]">
+                    {p.models.length} model{p.models.length === 1 ? "" : "s"}:{" "}
+                    {p.models.slice(0, 4).join(", ")}
+                    {p.models.length > 4 ? ` +${p.models.length - 4} more` : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                    loading={discoverMutation.isPending}
+                    onClick={() => discoverMutation.mutate(p.id)}
+                  >
+                    Sync Models
+                  </Button>
+                  <Switch
+                    checked={p.is_enabled}
+                    onChange={(checked) => toggleMutation.mutate({ id: p.id, is_enabled: checked })}
+                  />
+                  <IconButton
+                    label="Delete provider"
+                    variant="danger"
+                    icon={<Trash2 className="h-4 w-4" />}
+                    onClick={() => deleteMutation.mutate(p.id)}
+                  />
+                </div>
+              </CardBody>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Add Model Provider"
+        description="Your API key is encrypted with AES-256-GCM before storage."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              loading={createMutation.isPending}
+              onClick={() => createMutation.mutate()}
+            >
+              Save Provider
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Select
+            label="Provider"
+            options={PROVIDER_OPTIONS}
+            value={providerType}
+            onChange={(e) => setProviderType(e.target.value as ProviderType)}
+          />
+          <Input
+            label="Label"
+            placeholder="e.g. Work OpenAI or Local Ollama"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+          />
+          <Input
+            label={providerType === "openai_compatible" ? "API Key (optional for local Ollama)" : "API Key"}
+            type="password"
+            placeholder="sk-..."
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+          />
+          {(providerType === "openai_compatible" || providerType === "openai") && (
+            <Input
+              label="Base URL"
+              placeholder={
+                providerType === "openai_compatible"
+                  ? "http://localhost:11434/v1 or https://openrouter.ai/api/v1"
+                  : "Optional custom OpenAI proxy URL"
+              }
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+            />
+          )}
+          <Input
+            label="Models (comma-separated, optional)"
+            placeholder="Leave blank for curated defaults or click Sync Models after saving"
+            value={modelsText}
+            onChange={(e) => setModelsText(e.target.value)}
+          />
+          <Switch
+            checked={isDefault}
+            onChange={setIsDefault}
+            label="Set as default provider"
+          />
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+function ToolsSettingsSection() {
+  const qc = useQueryClient();
+  const { data: settings, isLoading } = useQuery({
+    queryKey: ["tool-settings"],
+    queryFn: () => apiFetch<ToolSettings>("/providers/tool-settings"),
+  });
+  const { data: providers } = useQuery({
+    queryKey: ["providers"],
+    queryFn: () => apiFetch<ProviderConfig[]>("/providers"),
+  });
+
+  const [searchProvider, setSearchProvider] = useState<string | null>(null);
+  const [searchApiKey, setSearchApiKey] = useState("");
+  const [searxngUrl, setSearxngUrl] = useState<string | null>(null);
+  const [extractorProvider, setExtractorProvider] = useState<string | null>(null);
+  const [extractorApiKey, setExtractorApiKey] = useState("");
+  const [embeddingProviderId, setEmbeddingProviderId] = useState<string | null>(null);
+  const [embeddingModel, setEmbeddingModel] = useState<string | null>(null);
+  const [imageProviderId, setImageProviderId] = useState<string | null>(null);
+  const [imageModel, setImageModel] = useState<string | null>(null);
+  const [titleProviderId, setTitleProviderId] = useState<string | null>(null);
+  const [titleModel, setTitleModel] = useState<string | null>(null);
+
+  const saveMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<ToolSettings>("/providers/tool-settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          search_provider: searchProvider ?? settings?.search_provider ?? "duckduckgo",
+          search_api_key: searchApiKey || undefined,
+          searxng_url: searxngUrl ?? settings?.searxng_url ?? undefined,
+          pro_extractor_provider:
+            (extractorProvider ?? settings?.pro_extractor_provider ?? "") || null,
+          clear_pro_extractor: (extractorProvider ?? settings?.pro_extractor_provider ?? "") === "",
+          extractor_api_key: extractorApiKey || undefined,
+          embedding_provider_id:
+            (embeddingProviderId ?? settings?.embedding_provider_id ?? "") || null,
+          embedding_model: (embeddingModel ?? settings?.embedding_model ?? "") || null,
+          image_provider_id: (imageProviderId ?? settings?.image_provider_id ?? "") || null,
+          image_model: (imageModel ?? settings?.image_model ?? "") || null,
+          title_provider_id: (titleProviderId ?? settings?.title_provider_id ?? "") || null,
+          title_model: (titleModel ?? settings?.title_model ?? "") || null,
+        }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tool-settings"] });
+      setSearchApiKey("");
+      setExtractorApiKey("");
+      toast.success("Tool & utility model settings saved");
+    },
+    onError: (err) => toast.error("Failed to save settings", err instanceof Error ? err.message : undefined),
+  });
+
+  if (isLoading || !settings) return <Skeleton className="h-64" />;
+
+  const providerChoices = [
+    { value: "", label: "Not configured" },
+    ...(providers ?? []).map((p) => ({ value: p.id, label: `${p.label} (${p.provider_type})` })),
+  ];
+
+  const activeSearch = searchProvider ?? settings.search_provider;
+  const activeExt = extractorProvider ?? settings.pro_extractor_provider ?? "";
+
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>Web Search, Page Extraction & Utility Models</CardTitle>
+          <CardDescription>
+            DuckDuckGo + multi-stage Playwright extraction work out of the box with zero extra keys.
+          </CardDescription>
+        </div>
+        <Button loading={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
+          Save Changes
+        </Button>
+      </CardHeader>
+      <CardBody className="space-y-6">
+        <div className="grid gap-4 md:grid-cols-2">
+          <Select
+            label="Web Search Provider"
+            options={SEARCH_OPTIONS}
+            value={activeSearch}
+            onChange={(e) => setSearchProvider(e.target.value)}
+          />
+          {activeSearch === "searxng" ? (
+            <Input
+              label="SearXNG Instance URL"
+              placeholder="https://search.yourdomain.com"
+              value={searxngUrl ?? settings.searxng_url ?? ""}
+              onChange={(e) => setSearxngUrl(e.target.value)}
+            />
+          ) : activeSearch !== "duckduckgo" ? (
+            <Input
+              label="Search API Key"
+              type="password"
+              placeholder={settings.search_key_preview ?? "Enter API key"}
+              value={searchApiKey}
+              onChange={(e) => setSearchApiKey(e.target.value)}
+            />
+          ) : (
+            <Alert tone="info">DuckDuckGo requires no API key and runs automatically.</Alert>
+          )}
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2 border-t border-[var(--border-subtle)] pt-5">
+          <Select
+            label="Page Content Extraction Waterfall"
+            options={EXTRACTOR_OPTIONS}
+            value={activeExt}
+            onChange={(e) => setExtractorProvider(e.target.value)}
+          />
+          {activeExt && (
+            <Input
+              label="Extractor API Key"
+              type="password"
+              placeholder={settings.extractor_key_preview ?? "Enter API key"}
+              value={extractorApiKey}
+              onChange={(e) => setExtractorApiKey(e.target.value)}
+            />
+          )}
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2 border-t border-[var(--border-subtle)] pt-5">
+          <Select
+            label="Embedding Provider (for pgvector RAG)"
+            options={providerChoices}
+            value={embeddingProviderId ?? settings.embedding_provider_id ?? ""}
+            onChange={(e) => setEmbeddingProviderId(e.target.value)}
+          />
+          <Input
+            label="Embedding Model ID"
+            placeholder="e.g. text-embedding-3-small or text-embedding-004"
+            value={embeddingModel ?? settings.embedding_model ?? ""}
+            onChange={(e) => setEmbeddingModel(e.target.value)}
+          />
+          <Select
+            label="Image Generation Provider"
+            options={providerChoices}
+            value={imageProviderId ?? settings.image_provider_id ?? ""}
+            onChange={(e) => setImageProviderId(e.target.value)}
+          />
+          <Input
+            label="Image Generation Model ID"
+            placeholder="e.g. gpt-image-1 or imagen-3.0-generate-002"
+            value={imageModel ?? settings.image_model ?? ""}
+            onChange={(e) => setImageModel(e.target.value)}
+          />
+          <Select
+            label="Auto-Title & Memory Provider (optional fast model)"
+            options={providerChoices}
+            value={titleProviderId ?? settings.title_provider_id ?? ""}
+            onChange={(e) => setTitleProviderId(e.target.value)}
+          />
+          <Input
+            label="Auto-Title / Memory Model ID"
+            placeholder="e.g. gpt-4o-mini or gemini-2.5-flash"
+            value={titleModel ?? settings.title_model ?? ""}
+            onChange={(e) => setTitleModel(e.target.value)}
+          />
+        </div>
+      </CardBody>
+    </Card>
+  );
+}
+
+function ProfileSection() {
+  const { account, setAccount } = useAuthStore();
+  const [displayName, setDisplayName] = useState(account?.display_name ?? "");
+  const [bio, setBio] = useState(account?.profile_bio ?? "");
+  const [instructions, setInstructions] = useState(account?.global_instructions ?? "");
+  const [saving, setSaving] = useState(false);
+
+  const onSave = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const updated = await apiFetch<Account>("/accounts/me", {
+        method: "PATCH",
+        body: JSON.stringify({
+          display_name: displayName,
+          profile_bio: bio,
+          global_instructions: instructions,
+        }),
+      });
+      setAccount(updated);
+      toast.success("Profile & global instructions updated");
+    } catch (err) {
+      toast.error("Update failed", err instanceof ApiError ? err.message : undefined);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>Profile & Global Custom Instructions</CardTitle>
+          <CardDescription>
+            Applied as your baseline context across chats unless overridden by an Agent.
+          </CardDescription>
+        </div>
+      </CardHeader>
+      <CardBody>
+        <form onSubmit={onSave} className="space-y-4">
+          <Input
+            label="Display Name"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            required
+          />
+          <Textarea
+            label="About You (Context)"
+            rows={3}
+            placeholder="Role, preferred tech stack, timezone, projects..."
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+          />
+          <Textarea
+            label="Global Response Instructions"
+            rows={5}
+            placeholder="How should models format answers, cite sources, handle code, or adjust tone?"
+            value={instructions}
+            onChange={(e) => setInstructions(e.target.value)}
+          />
+          <div className="flex justify-end">
+            <Button type="submit" leftIcon={<Sparkles className="h-4 w-4" />} loading={saving}>
+              Save Instructions
+            </Button>
+          </div>
+        </form>
+      </CardBody>
+    </Card>
+  );
+}
+
+function SecuritySection() {
+  const qc = useQueryClient();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [changing, setChanging] = useState(false);
+
+  const { data: sessions, isLoading } = useQuery({
+    queryKey: ["sessions"],
+    queryFn: () => apiFetch<RefreshSession[]>("/accounts/me/sessions"),
+  });
+
+  const revokeMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/accounts/me/sessions/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["sessions"] });
+      toast.info("Session revoked");
+    },
+  });
+
+  const onChangePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setChanging(true);
+    try {
+      await apiFetch("/accounts/me/password", {
+        method: "POST",
+        body: JSON.stringify({
+          current_password: currentPassword,
+          new_password: newPassword,
+        }),
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      toast.success("Password updated");
+    } catch (err) {
+      toast.error("Password change failed", err instanceof ApiError ? err.message : undefined);
+    } finally {
+      setChanging(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>Change Password</CardTitle>
+            <CardDescription>Passwords are stored with Argon2id hashing.</CardDescription>
+          </div>
+        </CardHeader>
+        <CardBody>
+          <form onSubmit={onChangePassword} className="grid gap-4 md:grid-cols-2">
+            <Input
+              label="Current Password"
+              type="password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+            />
+            <Input
+              label="New Password"
+              type="password"
+              required
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+            <div className="md:col-span-2 flex justify-end">
+              <Button type="submit" loading={changing}>
+                Update Password
+              </Button>
+            </div>
+          </form>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>Active Refresh Sessions</CardTitle>
+            <CardDescription>Revoke any device session you no longer recognize.</CardDescription>
+          </div>
+        </CardHeader>
+        <CardBody className="space-y-2">
+          {isLoading ? (
+            <Skeleton className="h-16" />
+          ) : !sessions?.length ? (
+            <p className="text-xs text-[var(--text-muted)]">No active sessions found.</p>
+          ) : (
+            sessions.map((s) => (
+              <div
+                key={s.id}
+                className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] px-3.5 py-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-medium text-[var(--text-primary)]">
+                    {s.user_agent || "Unknown client"}
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    IP: {s.ip_address || "n/a"} · Created {new Date(s.created_at).toLocaleString()}
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => revokeMutation.mutate(s.id)}
+                >
+                  Revoke
+                </Button>
+              </div>
+            ))
+          )}
+        </CardBody>
+      </Card>
+    </div>
+  );
+}

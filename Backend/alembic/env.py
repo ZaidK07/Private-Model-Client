@@ -11,6 +11,9 @@ from app.config import get_settings
 
 # Import all ORM models so Alembic metadata includes every table.
 from app.modules.accounts.models import Account, RefreshSession  # noqa: F401
+from app.modules.files.models import StoredFile  # noqa: F401
+from app.modules.providers.models import AccountToolSettings, ProviderConfig  # noqa: F401
+from app.modules.usage.models import UsageEvent  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
