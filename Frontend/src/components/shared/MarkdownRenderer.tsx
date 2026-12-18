@@ -76,11 +76,76 @@ export function MarkdownRenderer({
   onOpenArtifact?: (artifact: ArtifactRecord) => void;
 }) {
   return (
-    <div className="prose prose-sm max-w-none text-[var(--text-primary)] dark:prose-invert prose-headings:font-semibold prose-a:text-[var(--brand-primary)] prose-code:rounded prose-code:bg-[var(--bg-subtle)] prose-code:px-1 prose-code:py-0.5 prose-code:text-xs prose-pre:p-0 prose-pre:bg-transparent">
+    <div className="text-[14.5px] leading-[1.7] text-[var(--text-primary)] break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex]}
         components={{
+          h1({ children }) {
+            return (
+              <h1 className="mt-5 mb-2.5 text-xl font-semibold tracking-tight text-[var(--text-heading)]">
+                {children}
+              </h1>
+            );
+          },
+          h2({ children }) {
+            return (
+              <h2 className="mt-5 mb-2 text-lg font-semibold tracking-tight text-[var(--text-heading)]">
+                {children}
+              </h2>
+            );
+          },
+          h3({ children }) {
+            return (
+              <h3 className="mt-4 mb-1.5 text-base font-semibold text-[var(--text-heading)]">
+                {children}
+              </h3>
+            );
+          },
+          h4({ children }) {
+            return (
+              <h4 className="mt-3.5 mb-1 text-sm font-semibold text-[var(--text-heading)]">
+                {children}
+              </h4>
+            );
+          },
+          p({ children }) {
+            return <p className="my-2.5 leading-[1.7]">{children}</p>;
+          },
+          ul({ children }) {
+            return (
+              <ul className="my-2.5 list-disc pl-5 space-y-1.5 marker:text-[var(--brand-primary)]">
+                {children}
+              </ul>
+            );
+          },
+          ol({ children }) {
+            return (
+              <ol className="my-2.5 list-decimal pl-5 space-y-1.5 marker:text-[var(--text-muted)] marker:font-medium">
+                {children}
+              </ol>
+            );
+          },
+          li({ children }) {
+            return <li className="leading-[1.65] pl-0.5">{children}</li>;
+          },
+          strong({ children }) {
+            return (
+              <strong className="font-semibold text-[var(--text-heading)]">
+                {children}
+              </strong>
+            );
+          },
+          blockquote({ children }) {
+            return (
+              <blockquote className="my-3 border-l-3 border-[var(--brand-primary)]/40 bg-[var(--bg-subtle)]/70 rounded-r-lg px-4 py-2 text-[13.5px] text-[var(--text-secondary)]">
+                {children}
+              </blockquote>
+            );
+          },
+          hr() {
+            return <hr className="my-4 border-[var(--border-subtle)]" />;
+          },
           code(props) {
             const { children, className, ...rest } = props;
             const match = /language-(\w+)/.exec(className || "");
@@ -96,7 +161,10 @@ export function MarkdownRenderer({
               );
             }
             return (
-              <code className={className} {...rest}>
+              <code
+                className={`rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[12.5px] font-mono text-[var(--text-heading)] ${className ?? ""}`}
+                {...rest}
+              >
                 {children}
               </code>
             );
@@ -106,7 +174,7 @@ export function MarkdownRenderer({
           },
           table(props) {
             return (
-              <div className="my-2 rounded-xl border border-[var(--border-subtle)] overflow-hidden">
+              <div className="my-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
                 <Table className="text-xs" {...props} />
               </div>
             );

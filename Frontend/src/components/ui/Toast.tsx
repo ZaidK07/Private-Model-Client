@@ -1,13 +1,29 @@
-import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Copy, Info, X } from "lucide-react";
 import { create } from "zustand";
+import { Button } from "./Button";
+import { IconButton } from "./IconButton";
 
 export type ToastTone = "success" | "error" | "info";
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+export interface ToastOptions {
+  /** When true, toast stays open until manually dismissed with the close button. */
+  persistent?: boolean;
+  /** Optional interactive action button rendered inside the toast. */
+  action?: ToastAction;
+}
 
 export interface ToastItem {
   id: string;
   title: string;
   description?: string;
   tone: ToastTone;
+  persistent?: boolean;
+  action?: ToastAction;
 }
 
 interface ToastState {
@@ -18,23 +34,25 @@ interface ToastState {
 
 export const useToastStore = create<ToastState>((set) => ({
   toasts: [],
-  push: (toast) => {
+  push: (item) => {
     const id = crypto.randomUUID();
-    set((s) => ({ toasts: [...s.toasts, { ...toast, id }] }));
-    setTimeout(() => {
-      set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
-    }, 4200);
+    set((s) => ({ toasts: [...s.toasts, { ...item, id }] }));
+    if (!item.persistent) {
+      setTimeout(() => {
+        set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+      }, 4200);
+    }
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }));
 
 export const toast = {
-  success: (title: string, description?: string) =>
-    useToastStore.getState().push({ title, description, tone: "success" }),
-  error: (title: string, description?: string) =>
-    useToastStore.getState().push({ title, description, tone: "error" }),
-  info: (title: string, description?: string) =>
-    useToastStore.getState().push({ title, description, tone: "info" }),
+  success: (title: string, description?: string, options?: ToastOptions) =>
+    useToastStore.getState().push({ title, description, tone: "success", ...options }),
+  error: (title: string, description?: string, options?: ToastOptions) =>
+    useToastStore.getState().push({ title, description, tone: "error", ...options }),
+  info: (title: string, description?: string, options?: ToastOptions) =>
+    useToastStore.getState().push({ title, description, tone: "info", ...options }),
 };
 
 export function ToastContainer() {
@@ -62,14 +80,26 @@ export function ToastContainer() {
             {t.description && (
               <p className="mt-0.5 text-xs text-[var(--text-muted)]">{t.description}</p>
             )}
+            {t.action && (
+              <div className="mt-2">
+                <Button
+                  size="sm"
+                  variant="brand-outline"
+                  leftIcon={<Copy className="h-3 w-3" />}
+                  onClick={t.action.onClick}
+                >
+                  {t.action.label}
+                </Button>
+              </div>
+            )}
           </div>
-          <button
-            type="button"
+          <IconButton
+            label="Dismiss notification"
+            size="sm"
+            variant="ghost"
+            icon={<X className="h-4 w-4" />}
             onClick={() => dismiss(t.id)}
-            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          />
         </div>
       ))}
     </div>

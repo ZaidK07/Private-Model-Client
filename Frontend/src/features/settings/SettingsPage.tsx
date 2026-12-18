@@ -43,6 +43,7 @@ import {
 import { apiFetch } from "@/lib/api";
 import { cleanModelIds, getProviderEnabledModels } from "@/lib/providerModels";
 import { useAuthStore } from "@/stores/authStore";
+import { useUiStore, type ChatWidthMode } from "@/stores/uiStore";
 import type {
   Account,
   McpServerConfig,
@@ -925,6 +926,8 @@ function ToolsSettingsSection() {
 
 function ProfileSection() {
   const { account, setAccount } = useAuthStore();
+  const chatWidth = useUiStore((s) => s.chatWidth);
+  const setChatWidth = useUiStore((s) => s.setChatWidth);
   const [displayName, setDisplayName] = useState(account?.display_name ?? "");
   const [bio, setBio] = useState(account?.profile_bio ?? "");
   const [instructions, setInstructions] = useState(account?.global_instructions ?? "");
@@ -957,7 +960,80 @@ function ProfileSection() {
         title="Profile & Global Custom Instructions"
         subtitle="Applied as your baseline system context across chats unless overridden by an Agent."
       />
-      <div className="p-6 max-w-4xl">
+      <div className="p-6 max-w-4xl space-y-5">
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle>Chat Output &amp; Margin Width</CardTitle>
+              <CardDescription>
+                Choose how wide conversation messages and the composer stretch on larger screens.
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <CardBody className="grid gap-3 md:grid-cols-3">
+            {(
+              [
+                {
+                  id: "default",
+                  label: "Default",
+                  meta: "768px",
+                  desc: "Focused centered reading column with generous side margins.",
+                },
+                {
+                  id: "wide",
+                  label: "Wide",
+                  meta: "1024px",
+                  desc: "Balanced medium margins for code blocks, diffs, and tables.",
+                },
+                {
+                  id: "fill",
+                  label: "Fill",
+                  meta: "Full width",
+                  desc: "Uses the entire canvas width with minimal edge padding.",
+                },
+              ] as { id: ChatWidthMode; label: string; meta: string; desc: string }[]
+            ).map((opt) => {
+              const selected = chatWidth === opt.id;
+              return (
+                <Card
+                  key={opt.id}
+                  hoverable
+                  className={
+                    selected
+                      ? "!border-[var(--brand-primary)] bg-[var(--brand-soft)]/35 ring-1 ring-[var(--brand-primary)]/20"
+                      : ""
+                  }
+                >
+                  <CardBody className="flex h-full flex-col justify-between gap-3 p-4">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-[var(--text-heading)]">
+                          {opt.label}
+                        </span>
+                        <Badge tone={selected ? "brand" : "neutral"}>{opt.meta}</Badge>
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
+                        {opt.desc}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={selected ? "brand" : "secondary"}
+                      onClick={() => {
+                        setChatWidth(opt.id);
+                        toast.success(`Chat width set to ${opt.label}`);
+                      }}
+                    >
+                      {selected ? "Active" : `Use ${opt.label}`}
+                    </Button>
+                  </CardBody>
+                </Card>
+              );
+            })}
+          </CardBody>
+        </Card>
+
         <Card>
           <CardBody className="p-6">
             <form onSubmit={onSave} className="space-y-4">
