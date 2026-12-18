@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Brain, ExternalLink, Save, Search } from "lucide-react";
+import { BookOpen, Brain, ExternalLink, FileText, Save, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   Badge,
@@ -11,11 +11,11 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  InnerSidebarLayout,
   Input,
   PageHeader,
   Skeleton,
   SummaryCard,
-  Tabs,
   Textarea,
   toast,
 } from "@/components/ui";
@@ -23,12 +23,14 @@ import { MarkdownRenderer } from "@/components/shared/MarkdownRenderer";
 import { apiFetch } from "@/lib/api";
 import type { AccountMemory, KnowledgeDocument, KnowledgeSearchHit } from "@/types/api";
 
+type MemoryTab = "memory" | "knowledge";
+
 const CHAT_CITATION_RE = /\[chat:([0-9a-fA-F-]{36})([^\]]*)\]/g;
 
 export function MemoryPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<"memory" | "knowledge">("memory");
+  const [tab, setTab] = useState<MemoryTab>("memory");
   const [draft, setDraft] = useState("");
   const [previewMode, setPreviewMode] = useState(false);
 
@@ -76,54 +78,64 @@ export function MemoryPage() {
   }));
 
   return (
-    <div className="min-h-full bg-[var(--bg-canvas)]">
-      {/* Sample .inner-top-bar Header with Inline Underline Tabs */}
-      <PageHeader
-        title="Memory & Knowledge"
-        tabs={
-          <Tabs
-            variant="underline"
-            active={tab}
-            onChange={setTab}
-            items={[
-              { id: "memory", label: "Living Memory", icon: <Brain className="h-3.5 w-3.5" /> },
-              {
-                id: "knowledge",
-                label: "Knowledge Index",
-                badge: docs.length,
-                icon: <BookOpen className="h-3.5 w-3.5" />,
-              },
-            ]}
+    <InnerSidebarLayout
+      title="Memory"
+      active={tab}
+      onChange={setTab}
+      sections={[
+        {
+          heading: "Personal Recall",
+          items: [
+            {
+              id: "memory",
+              label: "Living Memory",
+              badge: citations.length > 0 ? citations.length : undefined,
+              icon: <Brain className="h-4 w-4" />,
+            },
+          ],
+        },
+        {
+          heading: "Hybrid RAG",
+          items: [
+            {
+              id: "knowledge",
+              label: "Knowledge Index",
+              badge: docs.length,
+              icon: <BookOpen className="h-4 w-4" />,
+            },
+          ],
+        },
+      ]}
+    >
+      {tab === "memory" ? (
+        <div>
+          <PageHeader
+            title="Living Memory"
+            subtitle="Distilled Markdown memory across conversations with clickable [chat:uuid] citations."
+            actions={
+              <>
+                <Button variant="secondary" size="sm" onClick={() => setPreviewMode((v) => !v)}>
+                  {previewMode ? "Edit Markdown" : "Preview"}
+                </Button>
+                <Button
+                  size="sm"
+                  leftIcon={<Save className="h-3.5 w-3.5" />}
+                  loading={saveMutation.isPending}
+                  onClick={() => saveMutation.mutate()}
+                >
+                  Save Memory
+                </Button>
+              </>
+            }
           />
-        }
-        actions={
-          tab === "memory" ? (
-            <>
-              <Button variant="secondary" size="sm" onClick={() => setPreviewMode((v) => !v)}>
-                {previewMode ? "Edit Markdown" : "Preview"}
-              </Button>
-              <Button
-                size="sm"
-                leftIcon={<Save className="h-3.5 w-3.5" />}
-                loading={saveMutation.isPending}
-                onClick={() => saveMutation.mutate()}
-              >
-                Save Memory
-              </Button>
-            </>
-          ) : undefined
-        }
-      />
 
-      <div className="p-6">
-        {tab === "memory" ? (
-          <div className="grid gap-5 lg:grid-cols-[1fr_300px] items-start">
+          <div className="p-6 grid gap-5 lg:grid-cols-[1fr_290px] items-start">
             <Card>
               <CardHeader>
                 <div>
                   <CardTitle>Primary Account Memory (Markdown)</CardTitle>
                   <CardDescription>
-                    Automatically updated across conversations with clickable [chat:uuid] citations.
+                    Updated automatically from chats and searchable on demand by your assistants.
                   </CardDescription>
                 </div>
               </CardHeader>
@@ -177,62 +189,115 @@ export function MemoryPage() {
               )}
             </div>
           </div>
-        ) : (
-          <Card>
-            <CardHeader>
-              <div>
-                <CardTitle>Hybrid Knowledge Search (pgvector + FTS)</CardTitle>
-                <CardDescription>
-                  Test Reciprocal Rank Fusion retrieval across {docs.length} indexed documents.
-                </CardDescription>
-              </div>
-            </CardHeader>
-            <CardBody className="space-y-4">
-              <div className="flex flex-wrap gap-2">
-                <div className="flex-1 min-w-60">
-                  <Input
-                    pill
-                    placeholder="Query your indexed knowledge..."
-                    leftAdornment={<Search className="h-4 w-4" />}
-                    value={ragQuery}
-                    onChange={(e) => setRagQuery(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && void searchKnowledge()}
-                  />
-                </div>
-                <Button variant="brand" onClick={() => void searchKnowledge()}>
-                  Search Index
-                </Button>
-              </div>
+        </div>
+      ) : (
+        <div>
+          <PageHeader
+            title="Knowledge Index"
+            subtitle="Hybrid pgvector + PostgreSQL full-text (RRF) search across indexed documents."
+            actions={
+              <Button variant="secondary" size="sm" onClick={() => navigate("/agents")}>
+                Manage Agent KBs
+              </Button>
+            }
+          />
 
-              {ragHits.length === 0 ? (
-                <EmptyState
-                  icon={<BookOpen className="h-7 w-7" />}
-                  title="Search your indexed Knowledge Bases"
-                  description="Upload PDF, DOCX, PPTX, CSV, XLSX, or Markdown files in Agents Studio, then query them here."
-                />
-              ) : (
-                <div className="space-y-3">
-                  {ragHits.map((hit) => (
-                    <Card key={hit.chunk_id} hoverable>
-                      <CardBody className="space-y-1.5 p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium text-[var(--text-heading)]">
-                            {hit.document_title} (chunk #{hit.chunk_index})
-                          </span>
-                          <Badge tone="brand">RRF {hit.score}</Badge>
-                        </div>
-                        <p className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed">
-                          {hit.content}
-                        </p>
-                      </CardBody>
-                    </Card>
-                  ))}
+          <div className="p-6 grid gap-5 lg:grid-cols-[1fr_290px] items-start">
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>Hybrid Knowledge Search (pgvector + FTS)</CardTitle>
+                  <CardDescription>
+                    Test Reciprocal Rank Fusion retrieval across {docs.length} indexed documents.
+                  </CardDescription>
                 </div>
+              </CardHeader>
+              <CardBody className="space-y-4">
+                <div className="flex flex-wrap gap-2">
+                  <div className="flex-1 min-w-60">
+                    <Input
+                      pill
+                      placeholder="Query your indexed knowledge..."
+                      leftAdornment={<Search className="h-4 w-4" />}
+                      value={ragQuery}
+                      onChange={(e) => setRagQuery(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && void searchKnowledge()}
+                    />
+                  </div>
+                  <Button variant="brand" onClick={() => void searchKnowledge()}>
+                    Search Index
+                  </Button>
+                </div>
+
+                {ragHits.length === 0 ? (
+                  <EmptyState
+                    icon={<BookOpen className="h-7 w-7" />}
+                    title="Search your indexed Knowledge Bases"
+                    description="Upload PDF, DOCX, PPTX, CSV, XLSX, or Markdown files in Agents Studio, then query them here."
+                  />
+                ) : (
+                  <div className="space-y-3">
+                    {ragHits.map((hit) => (
+                      <Card key={hit.chunk_id} hoverable>
+                        <CardBody className="space-y-1.5 p-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-medium text-[var(--text-heading)]">
+                              {hit.document_title} (chunk #{hit.chunk_index})
+                            </span>
+                            <Badge tone="brand">RRF {hit.score}</Badge>
+                          </div>
+                          <p className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed">
+                            {hit.content}
+                          </p>
+                        </CardBody>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </CardBody>
+            </Card>
+
+            <div className="space-y-4">
+              <SummaryCard
+                highlightLabel="Indexed Files"
+                highlightValue={docs.length}
+                details={[
+                  {
+                    label: "Total Chunks",
+                    value: docs.reduce((acc, d) => acc + d.chunk_count, 0),
+                  },
+                  { label: "Search Mode", value: "pgvector + FTS" },
+                  { label: "Ranking", value: "RRF" },
+                ]}
+              />
+
+              {docs.length > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Indexed Documents</CardTitle>
+                  </CardHeader>
+                  <CardBody className="space-y-2">
+                    {docs.slice(0, 8).map((doc) => (
+                      <div
+                        key={doc.id}
+                        className="flex items-center justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-3 py-2 text-xs"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--brand-primary)]" />
+                          <span className="truncate font-medium text-[var(--text-heading)]">
+                            {doc.title}
+                          </span>
+                        </span>
+                        <Badge tone="neutral">{doc.chunk_count}</Badge>
+                      </div>
+                    ))}
+                  </CardBody>
+                </Card>
               )}
-            </CardBody>
-          </Card>
-        )}
-      </div>
-    </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </InnerSidebarLayout>
   );
 }

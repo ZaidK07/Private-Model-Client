@@ -58,7 +58,7 @@ export function Tabs<T extends string>({
   }
 
   return (
-    <div role="tablist" className={`flex flex-wrap items-center gap-6 ${className}`}>
+    <div role="tablist" className={`flex items-stretch gap-7 border-l border-[var(--border-subtle)] pl-6 ${className}`}>
       {items.map((item) => {
         const isActive = item.id === active;
         return (
@@ -68,16 +68,16 @@ export function Tabs<T extends string>({
             type="button"
             aria-selected={isActive}
             onClick={() => onChange(item.id)}
-            className={`relative inline-flex items-center gap-2 pb-3 pt-1 text-[13px] transition-colors cursor-pointer border-b-2 before:content-[''] before:absolute before:-left-3 before:top-1.5 before:h-4 before:w-px before:bg-[var(--border-subtle)] ${
+            className={`relative inline-flex items-center gap-2 border-b-[3px] px-0.5 text-[13.5px] transition-colors cursor-pointer ${
               isActive
                 ? "border-[var(--brand-primary)] font-medium text-[var(--brand-primary)]"
-                : "border-transparent font-normal text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                : "border-transparent font-normal text-[var(--text-secondary)] hover:text-[var(--brand-primary)]"
             }`}
           >
             {item.icon}
             <span>{item.label}</span>
             {item.badge !== undefined && (
-              <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
+              <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
                 {item.badge}
               </span>
             )}

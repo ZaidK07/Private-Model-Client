@@ -6,6 +6,7 @@
 
 - **Multi-User SaaS Isolation:** JWT authentication (Argon2id + rotating refresh sessions with reuse detection) and automatic tenant isolation enforced at the SQLAlchemy ORM layer (`do_orm_execute`, `before_flush`, plus PostgreSQL RLS policies).
 - **Encrypted BYOK Key Vault:** Store API keys for **OpenAI, Anthropic, Google Gemini, Mistral**, and **OpenAI-Compatible** endpoints (OpenRouter, Ollama, LM Studio, Groq, DeepSeek, vLLM) encrypted at rest with per-account AES-256-GCM envelopes.
+- **Workspace Dashboard & Analytics:** Real-time Workspace Overview (`/dashboard`), Usage & Cost Analytics (`/usage`), and structured chat/agent/knowledge insights.
 - **Unified LangChain + LangGraph Engine:** Consistent SSE streaming, reasoning/thinking blocks, message branching & regeneration, auto-titling, and full token/cost tracking per account.
 - **Custom Agents & Instructions:** Account-level instructions, custom Agents/Personas with per-agent prompts, model parameters, tool permissions, and Knowledge Bases.
 - **Living Markdown Memory & Hybrid RAG:** Gemini-style persistent Markdown memory with clickable `[chat:...]` citations, past-chat search/excerpt recall, plus PostgreSQL `pgvector` + full-text hybrid RAG (`RRF`).
@@ -24,7 +25,7 @@
 ## Quick Start
 
 1. Ensure Docker (for PostgreSQL `pgvector` + RustFS private S3) or external PostgreSQL/S3 instances are available.
-2. Review and customize `Backend/.env` (created automatically from `Backend/.env.example` on first run — **replace `JWT_SECRET_KEY` and `MASTER_ENCRYPTION_KEY` before deploying**).
+2. Review and customize `Backend/.env` (created automatically from `Backend/.env.example` on first run — **replace `JWT_SECRET_KEY`, `MASTER_ENCRYPTION_KEY`, and storage credentials before deploying**).
 3. Run the development launcher:
 
 ```bash
@@ -41,10 +42,23 @@ PMC/
 ├── Backend/        # Modular FastAPI + SQLAlchemy backend & tools
 ├── Frontend/       # React + TypeScript UI-first frontend
 ├── Docs/           # Architecture & V1 planning documents
+├── .github/        # Issue templates, PR template, and CI workflow
 ├── docker-compose.yml
 ├── run.sh          # Local development runner (Backend :4904, Frontend :4905)
 ├── .gitignore      # Open-source safe ignore rules
+├── CONTRIBUTING.md
+├── CODE_OF_CONDUCT.md
+├── SECURITY.md
+├── CHANGELOG.md
+├── LICENSE         # GNU General Public License v3.0
 └── README.md
 ```
 
-See [Docs/V1_PLAN.md](Docs/V1_PLAN.md) for the full architecture specification.
+## Documentation & Community
+
+- [Architecture & V1 Specification](Docs/V1_PLAN.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Changelog](CHANGELOG.md)
+- [License (GNU GPL v3)](LICENSE)
