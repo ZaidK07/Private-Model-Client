@@ -63,12 +63,25 @@ class S3Storage:
         settings = get_settings()
         key = build_tenant_s3_key(account_id, category, filename)
         async with self._session.client(**self._client_kwargs()) as client:
-            await client.put_object(
-                Bucket=settings.s3_bucket,
-                Key=key,
-                Body=data,
-                ContentType=content_type,
-            )
+            try:
+                await client.put_object(
+                    Bucket=settings.s3_bucket,
+                    Key=key,
+                    Body=data,
+                    ContentType=content_type,
+                )
+            except ClientError as exc:
+                err_code = str(exc.response.get("Error", {}).get("Code", ""))
+                if err_code in {"NoSuchBucket", "404"}:
+                    await client.create_bucket(Bucket=settings.s3_bucket)
+                    await client.put_object(
+                        Bucket=settings.s3_bucket,
+                        Key=key,
+                        Body=data,
+                        ContentType=content_type,
+                    )
+                else:
+                    raise
         return key
 
     async def download_bytes(self, key: str) -> bytes:

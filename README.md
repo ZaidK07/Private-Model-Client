@@ -23,7 +23,7 @@
 
 ## Quick Start
 
-1. Ensure Docker (for PostgreSQL `pgvector` + MinIO private S3) or external PostgreSQL/S3 instances are available.
+1. Ensure Docker (for PostgreSQL `pgvector` + RustFS private S3) or external PostgreSQL/S3 instances are available.
 2. Review and customize `Backend/.env` (created automatically from `Backend/.env.example` on first run — **replace `JWT_SECRET_KEY` and `MASTER_ENCRYPTION_KEY` before deploying**).
 3. Run the development launcher:
 

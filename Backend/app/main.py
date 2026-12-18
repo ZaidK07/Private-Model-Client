@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.common.exceptions import register_exception_handlers
+from app.common.s3 import s3_storage
 from app.common.tenant import current_account_id
 from app.config import get_settings
 from app.modules.accounts.router import router as accounts_router
@@ -38,6 +39,11 @@ class TenantContextMiddleware:
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     settings.validate_production_secrets()
+    if settings.app_env != "test":
+        try:
+            await s3_storage.ensure_bucket_exists()
+        except Exception:
+            pass
     yield
 
 
