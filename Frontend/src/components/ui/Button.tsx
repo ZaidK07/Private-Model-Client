@@ -8,6 +8,7 @@ export type ButtonVariant =
   | "outline"
   | "brand-outline"
   | "ghost"
+  | "warning"
   | "danger"
   | "danger-outline";
 
@@ -35,6 +36,8 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     "bg-[var(--bg-surface)] text-[var(--brand-primary)] hover:bg-[var(--brand-soft)] border border-[var(--brand-primary)]",
   ghost:
     "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] border border-transparent",
+  warning:
+    "bg-[var(--accent-warning)] text-white hover:opacity-90 border border-[var(--accent-warning)] shadow-[var(--shadow-sm)]",
   danger:
     "bg-[var(--accent-danger)] text-white hover:opacity-90 border border-transparent shadow-[var(--shadow-sm)]",
   "danger-outline":

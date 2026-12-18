@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.agent_runner import AgentRunResult, run_langgraph_agent_stream
 from app.common.crypto import decrypt_secret
 from app.common.db import async_session_factory
-from app.common.exceptions import NotFoundError, ValidationError
+from app.common.exceptions import NotFoundError, ValidationError, format_provider_error
 from app.common.llm import build_chat_model
 from app.common.parsing import (
     bytes_to_data_url,
@@ -40,6 +40,7 @@ from app.modules.files.models import StoredFile
 from app.modules.mcp.models import McpServerConfig
 from app.modules.memory.service import distill_chat_background, get_or_create_memory
 from app.modules.providers.models import ProviderConfig
+from app.modules.providers.schemas import resolve_active_models
 from app.modules.providers.service import get_or_create_tool_settings
 from app.modules.usage.service import record_usage_event
 from app.tools import ToolRuntimeContext
@@ -207,12 +208,18 @@ async def _resolve_provider_and_model(
 
     chosen_model = (model_id or "").strip()
     if not chosen_model:
-        models = list(provider.models_json or [])
-        if not models:
+        active = resolve_active_models(
+            provider.models_json,
+            getattr(provider, "custom_models_json", None),
+            getattr(provider, "enabled_models_json", None),
+            getattr(provider, "default_model", None),
+        )
+        if not active:
             raise ValidationError(
-                f"Provider '{provider.label}' has no models configured. Sync or add a model ID."
+                f"Provider '{provider.label}' has no enabled models. "
+                "Enable, sync, or add a model ID."
             )
-        chosen_model = models[0]
+        chosen_model = active[0]
     return provider, chosen_model
 
 
@@ -710,7 +717,7 @@ async def stream_chat_turn(
                     },
                 )
     except Exception as exc:
-        yield format_sse("error", {"detail": str(exc)})
+        yield format_sse("error", {"detail": format_provider_error(exc)})
 
 
 async def stream_tool_approval_resume(
@@ -889,4 +896,4 @@ async def stream_tool_approval_resume(
                     {"chat_id": str(chat_id), "assistant_message_id": str(assistant_msg.id)},
                 )
     except Exception as exc:
-        yield format_sse("error", {"detail": str(exc)})
+        yield format_sse("error", {"detail": format_provider_error(exc)})

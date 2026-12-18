@@ -42,6 +42,9 @@ async def test_providers_encrypted_and_isolated(client: AsyncClient) -> None:
     assert prov["has_api_key"] is True
     assert "1234567890" not in (prov["key_preview"] or "")
     assert "gpt-4o" in prov["models"]
+    # By default no models are enabled until the user selects them
+    assert prov["enabled_models"] == []
+    assert prov["active_models"] == []
 
     # Second tenant cannot see or delete first tenant's provider
     list2 = await client.get("/api/v1/providers", headers={"Authorization": f"Bearer {tok2}"})
@@ -53,6 +56,159 @@ async def test_providers_encrypted_and_isolated(client: AsyncClient) -> None:
         headers={"Authorization": f"Bearer {tok2}"},
     )
     assert del2.status_code == 404
+
+
+async def test_provider_edit_key_override_custom_enabled_and_default_model(
+    client: AsyncClient,
+) -> None:
+    tok1, _ = await _register(client, "provedit@example.com")
+    created = await client.post(
+        "/api/v1/providers",
+        headers={"Authorization": f"Bearer {tok1}"},
+        json={
+            "provider_type": "openai",
+            "label": "Work OpenAI",
+            "api_key": "sk-original-secret-key-9999",
+        },
+    )
+    assert created.status_code == 201
+    prov = created.json()
+    orig_preview = prov["key_preview"]
+
+    # Editing without api_key (or blank api_key) preserves existing encrypted key
+    patched = await client.patch(
+        f"/api/v1/providers/{prov['id']}",
+        headers={"Authorization": f"Bearer {tok1}"},
+        json={
+            "label": "Work OpenAI Updated",
+            "api_key": "   ",
+            "custom_models": ["gpt-4.1-special", "ft:gpt-4o-mini:org"],
+            "enabled_models": ["gpt-4o-mini", "gpt-4.1-special"],
+            "default_model": "gpt-4o-mini",
+        },
+    )
+    assert patched.status_code == 200
+    body = patched.json()
+    assert body["label"] == "Work OpenAI Updated"
+    assert body["key_preview"] == orig_preview
+    assert body["custom_models"] == ["gpt-4.1-special", "ft:gpt-4o-mini:org"]
+    assert body["enabled_models"] == ["gpt-4o-mini", "gpt-4.1-special"]
+    assert body["default_model"] == "gpt-4o-mini"
+    # Default model appears first in active_models, filtered strictly to enabled_models
+    assert body["active_models"] == ["gpt-4o-mini", "gpt-4.1-special"]
+
+    # Supplying a new api_key rotates the key preview, and empty enabled_models disables all
+    rotated = await client.patch(
+        f"/api/v1/providers/{prov['id']}",
+        headers={"Authorization": f"Bearer {tok1}"},
+        json={"api_key": "sk-rotated-brandnew-7777", "enabled_models": []},
+    )
+    assert rotated.status_code == 200
+    assert rotated.json()["key_preview"] != orig_preview
+    assert rotated.json()["enabled_models"] == []
+    assert rotated.json()["active_models"] == []
+
+
+async def test_google_genai_retry_patch_strips_max_retries_for_non_gemini_slug() -> None:
+    from types import SimpleNamespace
+
+    import langchain_google_genai.chat_models as cm
+
+    import app.common.llm  # noqa: F401 - ensures monkeypatch is registered
+
+    captured_kwargs: dict[str, object] = {}
+
+    async def fake_stream_generate_content(**kwargs: object) -> str:
+        captured_kwargs.update(kwargs)
+        return "ok"
+
+    result = await cm._achat_with_retry(
+        fake_stream_generate_content,
+        request=SimpleNamespace(model="models/antigravity-preview-05-2026"),
+        max_retries=6,
+        timeout=10.0,
+    )
+    assert result == "ok"
+    assert "max_retries" not in captured_kwargs
+    assert captured_kwargs.get("timeout") == 10.0
+
+
+async def test_google_genai_thought_signature_roundtrip_and_error_formatting() -> None:
+    import langchain_google_genai.chat_models as cm
+    from google.ai.generativelanguage_v1beta.types import Candidate, Content, FunctionCall, Part
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+    from app.common.exceptions import format_provider_error
+
+    sig_bytes = b"\x0a\x20signed-thought-payload"
+    cand = Candidate(
+        content=Content(
+            role="model",
+            parts=[
+                Part(
+                    function_call=FunctionCall(name="web_search", args={"query": "zaid"}),
+                    thought_signature=sig_bytes,
+                )
+            ],
+        )
+    )
+    chunk1 = cm._parse_response_candidate(cand, streaming=True)
+    cand2 = Candidate(
+        content=Content(
+            role="model",
+            parts=[
+                Part(
+                    function_call=FunctionCall(name="web_extract", args={"url": "https://a.com"}),
+                    thought_signature=b"sig-two",
+                )
+            ],
+        )
+    )
+    chunk2 = cm._parse_response_candidate(cand2, streaming=True)
+    merged = chunk1 + chunk2
+
+    ai_msg = AIMessage(
+        content="",
+        tool_calls=[
+            {"id": "call_1", "name": "web_search", "args": {"query": "zaid"}},
+            {"id": "call_2", "name": "web_extract", "args": {"url": "https://a.com"}},
+        ],
+        additional_kwargs=merged.additional_kwargs,
+    )
+    history = [
+        HumanMessage(content="Who?"),
+        ai_msg,
+        ToolMessage(content="ok", tool_call_id="call_1", name="web_search"),
+        ToolMessage(content="ok", tool_call_id="call_2", name="web_extract"),
+    ]
+    _, contents = cm._parse_chat_history(history)
+    model_parts = [c.parts for c in contents if c.role == "model"][0]
+    assert model_parts[0].thought_signature == sig_bytes
+    assert model_parts[1].thought_signature == b"sig-two"
+
+    # Legacy/DB-resumed AIMessage without saved signature gets official bypass marker
+    resumed_ai = AIMessage(
+        content="",
+        tool_calls=[{"id": "call_3", "name": "web_search", "args": {"query": "legacy"}}],
+    )
+    _, resumed_contents = cm._parse_chat_history(
+        [
+            HumanMessage(content="hi"),
+            resumed_ai,
+            ToolMessage(content="ok", tool_call_id="call_3", name="web_search"),
+        ]
+    )
+    resumed_parts = [c.parts for c in resumed_contents if c.role == "model"][0]
+    assert resumed_parts[0].thought_signature == b"skip_thought_signature_validator"
+
+    long_gemini_err = RuntimeError(
+        "Invalid argument provided to Gemini: 400 Request contains an invalid argument. "
+        "Please refer to https://ai.google.dev/docs/errors for more details."
+    )
+    msg = format_provider_error(long_gemini_err)
+    assert "https://" not in msg
+    assert len(msg) <= 150
+    assert "Invalid argument provided to Gemini" not in msg
 
 
 async def test_tool_settings_and_file_upload_isolated(client: AsyncClient) -> None:

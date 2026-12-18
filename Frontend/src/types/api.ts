@@ -38,6 +38,10 @@ export interface ProviderConfig {
   has_api_key: boolean;
   base_url: string | null;
   models: string[];
+  custom_models: string[];
+  enabled_models: string[];
+  default_model: string | null;
+  active_models: string[];
   is_default: boolean;
   is_enabled: boolean;
   created_at: string;

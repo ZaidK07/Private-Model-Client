@@ -22,8 +22,6 @@ import {
   Avatar,
   Badge,
   Button,
-  Card,
-  CardBody,
   ConfirmDialog,
   EmptyState,
   FileTrigger,
@@ -43,6 +41,7 @@ import { ThinkingBlock } from "@/components/shared/ThinkingBlock";
 import { ToolApprovalCard, type PendingApproval } from "@/components/shared/ToolApprovalCard";
 import { ToolCallCard } from "@/components/shared/ToolCallCard";
 import { apiFetch, authorizedFetchRaw } from "@/lib/api";
+import { getProviderDefaultModel, getProviderEnabledModels } from "@/lib/providerModels";
 import { streamSsePost } from "@/lib/sse";
 import { useAuthStore } from "@/stores/authStore";
 import type {
@@ -121,16 +120,29 @@ export function ChatPage() {
       setSelectedModelId(chatDetail.chat.model_id);
       return;
     }
-    if (!selectedProviderId && providers.length > 0) {
-      const def =
-        providers.find((p) => p.is_enabled && p.is_default) ??
-        providers.find((p) => p.is_enabled);
-      if (def && def.models.length > 0) {
-        setSelectedProviderId(def.id);
-        setSelectedModelId(def.models[0]);
+    if (providers.length > 0) {
+      const enabledProviders = providers.filter(
+        (p) => p.is_enabled && getProviderEnabledModels(p).length > 0
+      );
+      const currentValid = enabledProviders.some(
+        (p) =>
+          p.id === selectedProviderId &&
+          getProviderEnabledModels(p).includes(selectedModelId)
+      );
+      if (!currentValid) {
+        const def =
+          enabledProviders.find((p) => p.is_default) ?? enabledProviders[0];
+        const defModel = def ? getProviderDefaultModel(def) : "";
+        if (def && defModel) {
+          setSelectedProviderId(def.id);
+          setSelectedModelId(defModel);
+        } else {
+          setSelectedProviderId("");
+          setSelectedModelId("");
+        }
       }
     }
-  }, [chatDetail, providers, selectedProviderId]);
+  }, [chatDetail, providers, selectedProviderId, selectedModelId]);
 
   useEffect(() => {
     setPromptOverrideDraft(chatDetail?.chat.system_prompt_override ?? "");
@@ -370,8 +382,9 @@ export function ChatPage() {
     }
   };
 
-  const renderMessage = (msg: ChatMessage) => {
+  const renderMessage = (msg: ChatMessage, idx: number, allMessages: ChatMessage[]) => {
     const isUser = msg.role === "user";
+    const isLastMessage = idx === allMessages.length - 1;
     const sibIndex = msg.sibling_ids.indexOf(msg.id);
     const hasBranches = msg.sibling_ids.length > 1 && sibIndex !== -1;
 
@@ -382,17 +395,11 @@ export function ChatPage() {
       >
         {!isUser && <Avatar name={msg.model_id ?? "AI"} size="sm" />}
 
-        <div
-          className={`max-w-[82%] space-y-1.5 ${
-            isUser
-              ? "rounded-2xl rounded-tr-sm bg-[var(--brand-primary)] px-4 py-3 text-white shadow-[var(--shadow-sm)]"
-              : "flex-1 min-w-0"
-          }`}
-        >
+        <div className={`max-w-[82%] flex flex-col gap-1.5 ${isUser ? "items-end" : "flex-1 min-w-0 items-start"}`}>
           {isUser ? (
             <>
               {msg.attachments.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mb-1.5">
+                <div className="flex flex-wrap justify-end gap-1.5">
                   {msg.attachments.map((att) => (
                     <AttachmentChip
                       key={att.file_id}
@@ -403,38 +410,48 @@ export function ChatPage() {
                   ))}
                 </div>
               )}
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
+              <div className="rounded-2xl rounded-tr-sm bg-[var(--brand-primary)] px-4 py-2.5 text-white shadow-[var(--shadow-sm)]">
+                <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
+              </div>
             </>
           ) : (
-            <Card>
-              <CardBody className="px-4 py-3.5">
-                {msg.reasoning_content && <ThinkingBlock content={msg.reasoning_content} />}
-                {msg.tool_calls.map((tc) => (
-                  <ToolCallCard key={tc.id} tool={tc} />
-                ))}
+            <>
+              {msg.reasoning_content && (
+                <div className="w-full">
+                  <ThinkingBlock content={msg.reasoning_content} />
+                </div>
+              )}
+              {msg.tool_calls.length > 0 && (
+                <div className="w-full space-y-2">
+                  {msg.tool_calls.map((tc) => (
+                    <ToolCallCard key={tc.id} tool={tc} />
+                  ))}
+                </div>
+              )}
+              <div className="w-full rounded-2xl rounded-tl-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 shadow-[var(--shadow-sm)]">
                 <MarkdownRenderer content={msg.content} onOpenArtifact={setActiveArtifact} />
-                {msg.artifacts.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {msg.artifacts.map((art) => (
-                      <Button
-                        key={art.id}
-                        size="sm"
-                        variant="secondary"
-                        leftIcon={<FileCode2 className="h-3.5 w-3.5 text-[var(--brand-primary)]" />}
-                        onClick={() => setActiveArtifact(art)}
-                      >
-                        {art.title}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </CardBody>
-            </Card>
+              </div>
+              {msg.artifacts.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {msg.artifacts.map((art) => (
+                    <Button
+                      key={art.id}
+                      size="sm"
+                      variant="secondary"
+                      leftIcon={<FileCode2 className="h-3.5 w-3.5 text-[var(--brand-primary)]" />}
+                      onClick={() => setActiveArtifact(art)}
+                    >
+                      {art.title}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </>
           )}
 
           {/* Message Footer Controls & Branch Switcher */}
           <div
-            className={`flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] ${
+            className={`flex w-full items-center gap-1.5 px-1 text-[11px] text-[var(--text-muted)] ${
               isUser ? "justify-end" : "justify-between"
             }`}
           >
@@ -488,6 +505,17 @@ export function ChatPage() {
                     setComposerText(msg.content);
                     setEditingParentId(msg.parent_id);
                   }}
+                />
+              )}
+              {isUser && isLastMessage && chatId && (
+                <IconButton
+                  label="Retry message"
+                  size="sm"
+                  disabled={isStreaming}
+                  icon={<RotateCcw className="h-3.5 w-3.5" />}
+                  onClick={() =>
+                    void runStream({ targetChatId: chatId, regenerateFromMessageId: msg.id })
+                  }
                 />
               )}
               {!isUser && chatId && (
@@ -680,37 +708,39 @@ export function ChatPage() {
             {isStreaming && (
               <div className="flex gap-3 justify-start">
                 <Avatar name={selectedModelId || "AI"} size="sm" />
-                <div className="flex-1 min-w-0">
-                  <Card>
-                    <CardBody className="px-4 py-3.5">
-                      {streamingThinking && <ThinkingBlock content={streamingThinking} streaming />}
+                <div className="max-w-[82%] flex-1 min-w-0 flex flex-col gap-2">
+                  {streamingThinking && <ThinkingBlock content={streamingThinking} streaming />}
+                  {streamingTools.length > 0 && (
+                    <div className="space-y-2">
                       {streamingTools.map((tc) => (
                         <ToolCallCard key={tc.id} tool={tc} />
                       ))}
-                      {streamingText ? (
-                        <MarkdownRenderer content={streamingText} onOpenArtifact={setActiveArtifact} />
-                      ) : (
-                        <Skeleton className="h-5 w-44" />
-                      )}
-                      {streamingArtifacts.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {streamingArtifacts.map((art) => (
-                            <Button
-                              key={art.id}
-                              size="sm"
-                              variant="secondary"
-                              leftIcon={
-                                <FileCode2 className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
-                              }
-                              onClick={() => setActiveArtifact(art)}
-                            >
-                              {art.title}
-                            </Button>
-                          ))}
-                        </div>
-                      )}
-                    </CardBody>
-                  </Card>
+                    </div>
+                  )}
+                  <div className="rounded-2xl rounded-tl-sm border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 shadow-[var(--shadow-sm)]">
+                    {streamingText ? (
+                      <MarkdownRenderer content={streamingText} onOpenArtifact={setActiveArtifact} />
+                    ) : (
+                      <Skeleton className="h-5 w-44" />
+                    )}
+                  </div>
+                  {streamingArtifacts.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {streamingArtifacts.map((art) => (
+                        <Button
+                          key={art.id}
+                          size="sm"
+                          variant="secondary"
+                          leftIcon={
+                            <FileCode2 className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
+                          }
+                          onClick={() => setActiveArtifact(art)}
+                        >
+                          {art.title}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

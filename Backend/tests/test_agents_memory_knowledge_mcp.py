@@ -96,6 +96,7 @@ async def test_living_memory_distillation_and_chat_recall(db_session: AsyncSessi
             provider_type="openai",
             label="Mem OpenAI",
             models_json=["gpt-4o-mini"],
+            enabled_models_json=["gpt-4o-mini"],
             is_default=True,
         )
         db_session.add(prov)

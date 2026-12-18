@@ -13,6 +13,7 @@ from app.modules.providers.schemas import (
     ProviderConfigCreate,
     ProviderConfigUpdate,
     ToolSettingsUpdate,
+    clean_model_ids,
 )
 
 DEFAULT_MODELS_BY_PROVIDER: dict[str, list[str]] = {
@@ -62,7 +63,12 @@ async def create_provider(db: AsyncSession, payload: ProviderConfigCreate) -> Pr
 
     encrypted_key = encrypt_secret(payload.api_key.strip(), aid) if payload.api_key else None
     preview = mask_secret(payload.api_key) if payload.api_key else None
-    models = payload.models or DEFAULT_MODELS_BY_PROVIDER.get(payload.provider_type, [])
+    models = clean_model_ids(payload.models) or DEFAULT_MODELS_BY_PROVIDER.get(
+        payload.provider_type, []
+    )
+    custom_models = clean_model_ids(payload.custom_models)
+    enabled_models = clean_model_ids(payload.enabled_models)
+    default_model = (payload.default_model or "").strip() or None
 
     row = ProviderConfig(
         account_id=aid,
@@ -72,6 +78,9 @@ async def create_provider(db: AsyncSession, payload: ProviderConfigCreate) -> Pr
         key_preview=preview,
         base_url=payload.base_url.strip().rstrip("/") if payload.base_url else None,
         models_json=models,
+        custom_models_json=custom_models,
+        enabled_models_json=enabled_models,
+        default_model=default_model,
         is_default=payload.is_default,
         is_enabled=payload.is_enabled,
     )
@@ -94,14 +103,24 @@ async def update_provider(
         )
 
     if "api_key" in updates:
-        raw_key = updates.pop("api_key")
+        raw_key = (updates.pop("api_key") or "").strip()
         if raw_key:
-            row.encrypted_api_key = encrypt_secret(raw_key.strip(), aid)
+            row.encrypted_api_key = encrypt_secret(raw_key, aid)
             row.key_preview = mask_secret(raw_key)
+    if "label" in updates and updates["label"] is not None:
+        updates["label"] = updates["label"].strip()
     if "models" in updates:
-        row.models_json = updates.pop("models") or []
-    if "base_url" in updates and updates["base_url"] is not None:
-        updates["base_url"] = updates["base_url"].strip().rstrip("/") or None
+        row.models_json = clean_model_ids(updates.pop("models") or [])
+    if "custom_models" in updates:
+        row.custom_models_json = clean_model_ids(updates.pop("custom_models") or [])
+    if "enabled_models" in updates:
+        raw_enabled = updates.pop("enabled_models")
+        row.enabled_models_json = clean_model_ids(raw_enabled)
+    if "default_model" in updates:
+        row.default_model = (updates.pop("default_model") or "").strip() or None
+    if "base_url" in updates:
+        raw_url = updates.pop("base_url")
+        row.base_url = raw_url.strip().rstrip("/") or None if raw_url is not None else None
 
     for k, v in updates.items():
         setattr(row, k, v)

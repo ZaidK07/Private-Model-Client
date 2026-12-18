@@ -25,6 +25,7 @@ import {
   toast,
 } from "@/components/ui";
 import { apiFetch, authorizedFetchRaw } from "@/lib/api";
+import { getProviderEnabledModels } from "@/lib/providerModels";
 import type {
   Agent,
   Chat,
@@ -272,7 +273,7 @@ export function AgentsPage() {
                     <h3 className="truncate text-[16px] font-medium text-[var(--text-heading)]">
                       {a.name}
                     </h3>
-                    <p className="mt-1 line-clamp-2 text-[13px] text-[var(--text-muted)]">
+                    <p className="mt-1 min-h-[2.5rem] line-clamp-2 text-[13px] leading-5 text-[var(--text-muted)]">
                       {a.description || "Custom AI persona configured for targeted workflows."}
                     </p>
                   </div>
@@ -366,11 +367,30 @@ export function AgentsPage() {
                 ...providers.map((p) => ({ value: p.id, label: p.label })),
               ]}
               value={providerId}
-              onChange={(e) => setProviderId(e.target.value)}
+              onChange={(e) => {
+                setProviderId(e.target.value);
+                setModelId("");
+              }}
             />
-            <Input
+            <Select
               label="Default Model ID"
-              placeholder="Optional model override"
+              searchable
+              options={[
+                { value: "", label: "Use provider default" },
+                ...(providerId
+                  ? getProviderEnabledModels(
+                      providers.find((p) => p.id === providerId) ??
+                        ({
+                          models: [],
+                          custom_models: [],
+                          enabled_models: [],
+                          active_models: [],
+                        } as unknown as ProviderConfig)
+                    ).map((m) => ({ value: m, label: m }))
+                  : Array.from(
+                      new Set(providers.filter((p) => p.is_enabled).flatMap(getProviderEnabledModels))
+                    ).map((m) => ({ value: m, label: m }))),
+              ]}
               value={modelId}
               onChange={(e) => setModelId(e.target.value)}
             />

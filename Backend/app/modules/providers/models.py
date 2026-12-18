@@ -18,6 +18,9 @@ class ProviderConfig(Base, UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin):
     key_preview: Mapped[str | None] = mapped_column(String(32), nullable=True)
     base_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     models_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    custom_models_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    enabled_models_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    default_model: Mapped[str | None] = mapped_column(String(160), nullable=True)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 

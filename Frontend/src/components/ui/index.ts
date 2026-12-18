@@ -19,6 +19,7 @@ export * from "./InnerSidebarLayout";
 export * from "./Input";
 export * from "./Modal";
 export * from "./PageHeader";
+export * from "./ResourceCard";
 export * from "./Select";
 export * from "./Skeleton";
 export * from "./StatCard";

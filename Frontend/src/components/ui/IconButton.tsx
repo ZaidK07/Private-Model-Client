@@ -19,6 +19,8 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     "bg-[var(--bg-surface)] text-[var(--brand-primary)] hover:bg-[var(--brand-soft)] border border-[var(--brand-primary)]",
   ghost:
     "bg-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
+  warning:
+    "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)] hover:opacity-85",
   danger: "bg-[var(--accent-danger-soft)] text-[var(--accent-danger)] hover:opacity-85",
   "danger-outline":
     "bg-[var(--bg-surface)] text-[var(--accent-danger)] hover:bg-[var(--accent-danger-soft)] border border-[var(--accent-danger)]",

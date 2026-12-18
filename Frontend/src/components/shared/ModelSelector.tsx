@@ -1,4 +1,5 @@
 import { Select } from "@/components/ui";
+import { getProviderEnabledModels } from "@/lib/providerModels";
 import type { ProviderConfig } from "@/types/api";
 
 export function ModelSelector({
@@ -12,9 +13,12 @@ export function ModelSelector({
   modelId: string;
   onChange: (providerId: string, modelId: string) => void;
 }) {
-  const enabled = providers.filter((p) => p.is_enabled && p.models.length > 0);
-  const options = enabled.flatMap((p) =>
-    p.models.map((m) => ({
+  const enabled = providers
+    .filter((p) => p.is_enabled)
+    .map((p) => ({ provider: p, models: getProviderEnabledModels(p) }))
+    .filter((entry) => entry.models.length > 0);
+  const options = enabled.flatMap(({ provider: p, models }) =>
+    models.map((m) => ({
       value: `${p.id}::${m}`,
       label: `${p.label} · ${m}`,
     }))
@@ -23,7 +27,7 @@ export function ModelSelector({
   if (options.length === 0) {
     return (
       <span className="rounded-full bg-[var(--accent-warning-soft)] px-3 py-1 text-xs font-medium text-[var(--accent-warning)]">
-        Add a provider in Settings to chat
+        Enable models in Settings to chat
       </span>
     );
   }
@@ -34,7 +38,7 @@ export function ModelSelector({
       : options[0].value;
 
   return (
-    <div className="min-w-56 max-w-80">
+    <div className="min-w-64 max-w-96">
       <Select
         pill
         options={options}

@@ -29,6 +29,7 @@ import {
   SummaryCard,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
+import { getProviderEnabledModels } from "@/lib/providerModels";
 import type {
   AccountMemory,
   Agent,
@@ -84,7 +85,10 @@ export function DashboardPage() {
 
   const pinnedCount = chats.filter((c) => c.is_pinned).length;
   const enabledProviders = providers.filter((p) => p.is_enabled).length;
-  const totalModels = providers.reduce((sum, p) => sum + p.models.length, 0);
+  const totalModels = providers.reduce(
+    (sum, p) => sum + getProviderEnabledModels(p).length,
+    0
+  );
   const totalCost = Number(summary?.total_cost_usd ?? 0);
   const avgCostPerReq =
     summary && summary.total_requests > 0 ? totalCost / summary.total_requests : 0;
@@ -378,8 +382,8 @@ export function DashboardPage() {
         )}
 
         {/* Trend Bar Chart + Memory Snapshot Row */}
-        <div className="grid gap-5 lg:grid-cols-[1fr_320px] items-start">
-          <Card>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
+          <Card className="min-w-0">
             <CardHeader>
               <div>
                 <CardTitle>Daily Token Activity</CardTitle>

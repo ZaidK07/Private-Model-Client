@@ -90,6 +90,7 @@ async def test_chat_tree_branching_and_streaming(db_session: AsyncSession) -> No
             label="Test OpenAI",
             encrypted_api_key=None,
             models_json=["gpt-4o-mini"],
+            enabled_models_json=["gpt-4o-mini"],
             is_default=True,
         )
         db_session.add(prov)
@@ -176,6 +177,7 @@ async def test_stream_turn_emits_sse_with_mock_llm() -> None:
                 provider_type="openai",
                 label="Mock OpenAI",
                 models_json=["gpt-4o-mini"],
+                enabled_models_json=["gpt-4o-mini"],
                 is_default=True,
             )
             db.add(prov)

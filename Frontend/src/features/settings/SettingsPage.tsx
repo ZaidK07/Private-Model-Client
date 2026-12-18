@@ -3,13 +3,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Globe,
   KeyRound,
+  Pencil,
   Plug,
   Plus,
   RefreshCw,
+  Search,
   Shield,
   Sparkles,
   Trash2,
   UserCog,
+  X,
 } from "lucide-react";
 import {
   Alert,
@@ -20,6 +23,8 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
+  Chip,
   ConfirmDialog,
   EmptyState,
   IconButton,
@@ -27,6 +32,7 @@ import {
   Input,
   Modal,
   PageHeader,
+  ResourceCard,
   Select,
   Skeleton,
   SummaryCard,
@@ -35,6 +41,7 @@ import {
   toast,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
+import { cleanModelIds, getProviderEnabledModels } from "@/lib/providerModels";
 import { useAuthStore } from "@/stores/authStore";
 import type {
   Account,
@@ -140,46 +147,113 @@ export function SettingsPage() {
 function ProvidersSection() {
   const qc = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingProvider, setEditingProvider] = useState<ProviderConfig | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ProviderConfig | null>(null);
   const [providerType, setProviderType] = useState<ProviderType>("openai");
   const [label, setLabel] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [modelsText, setModelsText] = useState("");
+  const [catalogModels, setCatalogModels] = useState<string[]>([]);
+  const [customModels, setCustomModels] = useState<string[]>([]);
+  const [customModelDraft, setCustomModelDraft] = useState("");
+  const [enabledSelection, setEnabledSelection] = useState<string[]>([]);
+  const [defaultModel, setDefaultModel] = useState("");
+  const [modelFilter, setModelFilter] = useState("");
   const [isDefault, setIsDefault] = useState(false);
+  const [modalSyncing, setModalSyncing] = useState(false);
 
   const { data: providers, isLoading } = useQuery({
     queryKey: ["providers"],
     queryFn: () => apiFetch<ProviderConfig[]>("/providers"),
   });
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      apiFetch<ProviderConfig>("/providers", {
+  const resetModal = () => {
+    setEditingProvider(null);
+    setProviderType("openai");
+    setLabel("");
+    setApiKey("");
+    setBaseUrl("");
+    setModelsText("");
+    setCatalogModels([]);
+    setCustomModels([]);
+    setCustomModelDraft("");
+    setEnabledSelection([]);
+    setDefaultModel("");
+    setModelFilter("");
+    setIsDefault(false);
+  };
+
+  const openCreateModal = () => {
+    resetModal();
+    setModalOpen(true);
+  };
+
+  const openEditModal = (p: ProviderConfig) => {
+    setEditingProvider(p);
+    setProviderType(p.provider_type);
+    setLabel(p.label);
+    setApiKey("");
+    setBaseUrl(p.base_url ?? "");
+    setModelsText("");
+    setCatalogModels([...(p.models ?? [])]);
+    setCustomModels([...(p.custom_models ?? [])]);
+    setCustomModelDraft("");
+    setEnabledSelection([...(p.enabled_models ?? [])]);
+    setDefaultModel(p.default_model ?? "");
+    setModelFilter("");
+    setIsDefault(p.is_default);
+    setModalOpen(true);
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      if (editingProvider) {
+        const body: Record<string, unknown> = {
+          label: label.trim() || editingProvider.label,
+          base_url: baseUrl.trim() || null,
+          models: catalogModels,
+          custom_models: customModels,
+          enabled_models: enabledSelection,
+          default_model: defaultModel.trim() || null,
+          is_default: isDefault,
+        };
+        if (apiKey.trim()) {
+          body.api_key = apiKey.trim();
+        }
+        return apiFetch<ProviderConfig>(`/providers/${editingProvider.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        });
+      }
+      return apiFetch<ProviderConfig>("/providers", {
         method: "POST",
         body: JSON.stringify({
           provider_type: providerType,
-          label: label || providerType.toUpperCase(),
-          api_key: apiKey || null,
-          base_url: baseUrl || null,
-          models: modelsText
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean),
+          label: label.trim() || providerType.toUpperCase(),
+          api_key: apiKey.trim() || null,
+          base_url: baseUrl.trim() || null,
+          models: cleanModelIds(modelsText.split(",")),
+          custom_models: customModels,
+          enabled_models: enabledSelection,
+          default_model: defaultModel.trim() || null,
           is_default: isDefault,
         }),
-      }),
+      });
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["providers"] });
-      toast.success("Provider added", "API key encrypted with AES-256-GCM.");
+      toast.success(
+        editingProvider ? "Provider updated" : "Provider added",
+        editingProvider
+          ? "Configuration and model visibility updated."
+          : "API key encrypted with AES-256-GCM."
+      );
       setModalOpen(false);
-      setLabel("");
-      setApiKey("");
-      setBaseUrl("");
-      setModelsText("");
-      setIsDefault(false);
+      resetModal();
     },
-    onError: (err) => toast.error("Failed to save provider", err instanceof Error ? err.message : undefined),
+    onError: (err) =>
+      toast.error("Failed to save provider", err instanceof Error ? err.message : undefined),
   });
 
   const toggleMutation = useMutation({
@@ -212,7 +286,64 @@ function ProvidersSection() {
     },
   });
 
-  const totalModels = (providers ?? []).reduce((sum, p) => sum + p.models.length, 0);
+  const allFormModels = cleanModelIds([...customModels, ...catalogModels]);
+  const enabledFormModels = allFormModels.filter((m) => enabledSelection.includes(m));
+  const filteredFormModels = modelFilter.trim()
+    ? allFormModels.filter((m) => m.toLowerCase().includes(modelFilter.toLowerCase()))
+    : allFormModels;
+
+  const handleAddCustomModel = () => {
+    const entries = cleanModelIds(customModelDraft.split(","));
+    if (entries.length === 0) return;
+    const nextCustom = cleanModelIds([...customModels, ...entries]);
+    setCustomModels(nextCustom);
+    setEnabledSelection(cleanModelIds([...enabledSelection, ...entries]));
+    setCustomModelDraft("");
+  };
+
+  const handleRemoveCustomModel = (modelId: string) => {
+    const nextCustom = customModels.filter((m) => m !== modelId);
+    setCustomModels(nextCustom);
+    if (!catalogModels.includes(modelId)) {
+      setEnabledSelection(enabledSelection.filter((m) => m !== modelId));
+      if (defaultModel === modelId) {
+        setDefaultModel("");
+      }
+    }
+  };
+
+  const handleToggleModel = (modelId: string, checked: boolean) => {
+    const next = checked
+      ? cleanModelIds([...enabledSelection, modelId])
+      : enabledSelection.filter((m) => m !== modelId);
+    setEnabledSelection(next);
+    if (!checked && defaultModel === modelId) {
+      setDefaultModel("");
+    }
+  };
+
+  const handleSyncInsideModal = async () => {
+    if (!editingProvider) return;
+    setModalSyncing(true);
+    try {
+      const res = await apiFetch<{ models: string[]; source: string }>(
+        `/providers/${editingProvider.id}/discover-models`,
+        { method: "POST" }
+      );
+      setCatalogModels(res.models);
+      qc.invalidateQueries({ queryKey: ["providers"] });
+      toast.success(`Synced ${res.models.length} models`, `Source: ${res.source}`);
+    } catch (err) {
+      toast.error("Model sync failed", err instanceof Error ? err.message : undefined);
+    } finally {
+      setModalSyncing(false);
+    }
+  };
+
+  const totalModels = (providers ?? []).reduce(
+    (sum, p) => sum + getProviderEnabledModels(p).length,
+    0
+  );
   const enabledCount = (providers ?? []).filter((p) => p.is_enabled).length;
 
   return (
@@ -221,14 +352,14 @@ function ProvidersSection() {
         title="Model Providers"
         subtitle="Keys are encrypted per-account with AES-256-GCM and never exposed in full after saving."
         actions={
-          <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setModalOpen(true)}>
+          <Button leftIcon={<Plus className="h-4 w-4" />} onClick={openCreateModal}>
             Add Provider
           </Button>
         }
       />
 
-      <div className="p-6 grid gap-5 lg:grid-cols-[1fr_280px] items-start">
-        <div>
+      <div className="p-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px] items-start">
+        <div className="min-w-0">
           {isLoading ? (
             <div className="space-y-3">
               <Skeleton className="h-24" />
@@ -240,21 +371,38 @@ function ProvidersSection() {
               title="No model providers configured"
               description="Add an OpenAI, Anthropic, Gemini, Mistral, or OpenAI-compatible key to start chatting."
               action={
-                <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setModalOpen(true)}>
+                <Button leftIcon={<Plus className="h-4 w-4" />} onClick={openCreateModal}>
                   Add Your First Provider
                 </Button>
               }
             />
           ) : (
             <div className="space-y-3">
-              {providers.map((p) => (
-                <Card key={p.id} hoverable>
-                  <CardBody className="flex flex-wrap items-center justify-between gap-4">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[15px] font-medium text-[var(--text-heading)]">
-                          {p.label}
-                        </span>
+              {providers.map((p) => {
+                const activeModels = getProviderEnabledModels(p);
+                const totalCount = cleanModelIds([...(p.custom_models ?? []), ...p.models]).length;
+                const previewModels = activeModels.slice(0, 4).join(", ");
+                const prefix = p.default_model ? `Default: ${p.default_model} · ` : "";
+                const countLabel = `${activeModels.length}/${totalCount} enabled`;
+                const subtitleCore = previewModels
+                  ? `${prefix}${countLabel}: ${previewModels}`
+                  : totalCount > 0
+                    ? `${prefix}${countLabel} (click Edit to choose models)`
+                    : `${prefix}0 models`;
+                const subtitle = p.base_url ? `${p.base_url} · ${subtitleCore}` : subtitleCore;
+                const extraCount =
+                  activeModels.length > 4 ? `+${activeModels.length - 4} more` : undefined;
+                const fullTooltip =
+                  activeModels.length > 0
+                    ? `${p.base_url ? `${p.base_url} · ` : ""}${activeModels.join(", ")}`
+                    : p.base_url ?? undefined;
+
+                return (
+                  <ResourceCard
+                    key={p.id}
+                    title={p.label}
+                    badges={
+                      <>
                         <Badge tone="brand">{p.provider_type}</Badge>
                         {p.is_default && <Badge tone="success">Default</Badge>}
                         {p.key_preview && (
@@ -262,47 +410,53 @@ function ProvidersSection() {
                             {p.key_preview}
                           </code>
                         )}
-                      </div>
-                      {p.base_url && (
-                        <p className="truncate text-xs text-[var(--text-muted)]">{p.base_url}</p>
-                      )}
-                      <p className="text-xs text-[var(--text-muted)]">
-                        {p.models.length} model{p.models.length === 1 ? "" : "s"}:{" "}
-                        {p.models.slice(0, 4).join(", ")}
-                        {p.models.length > 4 ? ` +${p.models.length - 4} more` : ""}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-                        loading={discoverMutation.isPending}
-                        onClick={() => discoverMutation.mutate(p.id)}
-                      >
-                        Sync Models
-                      </Button>
-                      <Switch
-                        checked={p.is_enabled}
-                        onChange={(checked) => toggleMutation.mutate({ id: p.id, is_enabled: checked })}
-                      />
-                      <IconButton
-                        label="Delete provider"
-                        variant="danger"
-                        size="sm"
-                        icon={<Trash2 className="h-4 w-4" />}
-                        onClick={() => setDeleteTarget(p)}
-                      />
-                    </div>
-                  </CardBody>
-                </Card>
-              ))}
+                      </>
+                    }
+                    subtitle={subtitle}
+                    subtitleSuffix={extraCount}
+                    subtitleTitle={fullTooltip}
+                    actions={
+                      <>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                          loading={discoverMutation.isPending}
+                          onClick={() => discoverMutation.mutate(p.id)}
+                        >
+                          Sync Models
+                        </Button>
+                        <IconButton
+                          label="Edit provider"
+                          variant="secondary"
+                          size="sm"
+                          icon={<Pencil className="h-3.5 w-3.5" />}
+                          onClick={() => openEditModal(p)}
+                        />
+                        <Switch
+                          checked={p.is_enabled}
+                          onChange={(checked) =>
+                            toggleMutation.mutate({ id: p.id, is_enabled: checked })
+                          }
+                        />
+                        <IconButton
+                          label="Delete provider"
+                          variant="danger"
+                          size="sm"
+                          icon={<Trash2 className="h-4 w-4" />}
+                          onClick={() => setDeleteTarget(p)}
+                        />
+                      </>
+                    }
+                  />
+                );
+              })}
             </div>
           )}
         </div>
 
         <SummaryCard
-          highlightLabel="Configured Models"
+          highlightLabel="Enabled Models"
           highlightValue={totalModels}
           details={[
             { label: "Providers", value: providers?.length ?? 0 },
@@ -314,41 +468,79 @@ function ProvidersSection() {
 
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title="Add Model Provider"
-        description="Your API key is encrypted with AES-256-GCM before storage."
+        onClose={() => {
+          setModalOpen(false);
+          resetModal();
+        }}
+        title={editingProvider ? `Edit ${editingProvider.label}` : "Add Model Provider"}
+        description={
+          editingProvider
+            ? "Update label, key override, special custom models, enabled models, and default model."
+            : "Your API key is encrypted with AES-256-GCM before storage."
+        }
+        maxWidthClass="max-w-2xl"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setModalOpen(false);
+                resetModal();
+              }}
+            >
               Cancel
             </Button>
-            <Button loading={createMutation.isPending} onClick={() => createMutation.mutate()}>
-              Save Provider
+            <Button loading={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
+              {editingProvider ? "Save Changes" : "Save Provider"}
             </Button>
           </>
         }
       >
         <div className="space-y-4">
-          <Select
-            label="Provider"
-            options={PROVIDER_OPTIONS}
-            value={providerType}
-            onChange={(e) => setProviderType(e.target.value as ProviderType)}
-          />
+          <div className="grid gap-3 md:grid-cols-2">
+            <Select
+              label="Provider"
+              disabled={Boolean(editingProvider)}
+              options={PROVIDER_OPTIONS}
+              value={providerType}
+              onChange={(e) => setProviderType(e.target.value as ProviderType)}
+            />
+            <Input
+              label="Label"
+              placeholder="e.g. Work OpenAI or Personal Gemini"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+            />
+          </div>
+
           <Input
-            label="Label"
-            placeholder="e.g. Work OpenAI or Local Ollama"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-          />
-          <Input
-            label={providerType === "openai_compatible" ? "API Key (optional for local Ollama)" : "API Key"}
+            label={
+              editingProvider
+                ? "New API Key (leave blank to keep existing)"
+                : providerType === "openai_compatible"
+                  ? "API Key (optional for local Ollama)"
+                  : "API Key"
+            }
             type="password"
-            placeholder="sk-..."
+            placeholder={
+              editingProvider
+                ? editingProvider.key_preview
+                  ? `Leave blank to keep ${editingProvider.key_preview}`
+                  : "Enter new API key (optional)"
+                : "sk-..."
+            }
+            hint={
+              editingProvider && editingProvider.has_api_key
+                ? `Saved key (${editingProvider.key_preview ?? "encrypted"}) will stay active unless you enter a new key.`
+                : undefined
+            }
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
           />
-          {(providerType === "openai_compatible" || providerType === "openai") && (
+
+          {(providerType === "openai_compatible" ||
+            providerType === "openai" ||
+            Boolean(baseUrl)) && (
             <Input
               label="Base URL"
               placeholder={
@@ -360,18 +552,175 @@ function ProvidersSection() {
               onChange={(e) => setBaseUrl(e.target.value)}
             />
           )}
-          <Input
-            label="Models (comma-separated, optional)"
-            placeholder="Leave blank for curated defaults or click Sync Models after saving"
-            value={modelsText}
-            onChange={(e) => setModelsText(e.target.value)}
-          />
-          <Switch
-            checked={isDefault}
-            onChange={setIsDefault}
-            showStateLabel
-            label="Set as default provider"
-          />
+
+          <div className="grid gap-3 md:grid-cols-2 items-end">
+            <Select
+              label="Default Model"
+              searchable
+              options={[
+                { value: "", label: "Auto (first enabled model)" },
+                ...enabledFormModels.map((m) => ({ value: m, label: m })),
+              ]}
+              value={defaultModel}
+              onChange={(e) => setDefaultModel(e.target.value)}
+            />
+            <div className="pb-1.5">
+              <Switch
+                checked={isDefault}
+                onChange={setIsDefault}
+                showStateLabel
+                label="Set as default provider"
+              />
+            </div>
+          </div>
+
+          {!editingProvider && (
+            <Input
+              label="Initial Models (comma-separated, optional)"
+              placeholder="Leave blank for curated defaults or sync after saving"
+              value={modelsText}
+              onChange={(e) => setModelsText(e.target.value)}
+            />
+          )}
+
+          {/* Special / Custom Models */}
+          <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+            <label className="block text-xs font-medium text-[var(--text-secondary)]">
+              Special / Custom Models (preserved across API syncs)
+            </label>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <Input
+                  placeholder="Add custom or preview model ID (e.g. gemini-2.5-pro-exp)..."
+                  value={customModelDraft}
+                  onChange={(e) => setCustomModelDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddCustomModel();
+                    }
+                  }}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                leftIcon={<Plus className="h-3.5 w-3.5" />}
+                onClick={handleAddCustomModel}
+              >
+                Add
+              </Button>
+            </div>
+            {customModels.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {customModels.map((m) => (
+                  <Chip
+                    key={m}
+                    tone="brand"
+                    label={m}
+                    trailing={
+                      <IconButton
+                        label={`Remove ${m}`}
+                        variant="ghost"
+                        size="sm"
+                        className="!h-4 !w-4"
+                        icon={<X className="h-3 w-3" />}
+                        onClick={() => handleRemoveCustomModel(m)}
+                      />
+                    }
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Enabled Models Matrix (Displayed when catalog or custom models exist) */}
+          {editingProvider && (
+            <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-medium text-[var(--text-secondary)]">
+                    Enabled Models ({enabledFormModels.length} of {allFormModels.length})
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Only checked models appear in the Chat model selector.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    leftIcon={<RefreshCw className="h-3 w-3" />}
+                    loading={modalSyncing}
+                    onClick={() => void handleSyncInsideModal()}
+                  >
+                    Sync
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setEnabledSelection([...allFormModels])}
+                  >
+                    Enable All
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setEnabledSelection([]);
+                      setDefaultModel("");
+                    }}
+                  >
+                    Select None
+                  </Button>
+                </div>
+              </div>
+
+              {allFormModels.length > 0 && (
+                <>
+                  <Input
+                    pill
+                    placeholder="Filter models..."
+                    leftAdornment={<Search className="h-3.5 w-3.5" />}
+                    value={modelFilter}
+                    onChange={(e) => setModelFilter(e.target.value)}
+                  />
+                  <div className="max-h-52 overflow-y-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/25 divide-y divide-[var(--border-subtle)]">
+                    {filteredFormModels.length === 0 ? (
+                      <p className="p-3 text-center text-xs text-[var(--text-muted)]">
+                        No models match "{modelFilter}".
+                      </p>
+                    ) : (
+                      filteredFormModels.map((modelId) => {
+                        const isChecked = enabledSelection.includes(modelId);
+                        const isCustom = customModels.includes(modelId);
+                        const isDefModel = defaultModel === modelId;
+                        return (
+                          <div key={modelId} className="px-3 py-2">
+                            <Checkbox
+                              checked={isChecked}
+                              onChange={(checked) => handleToggleModel(modelId, checked)}
+                              label={modelId}
+                              trailing={
+                                <div className="flex items-center gap-1.5">
+                                  {isCustom && <Badge tone="brand">Custom</Badge>}
+                                  {isDefModel && <Badge tone="success">Default</Badge>}
+                                </div>
+                              }
+                            />
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </Modal>
 
@@ -745,17 +1094,18 @@ function SecuritySection() {
                   key={s.id}
                   className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-4 py-3"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium text-[var(--text-heading)]">
                       {s.user_agent || "Unknown client"}
                     </p>
-                    <p className="text-[11px] text-[var(--text-muted)]">
+                    <p className="truncate text-[11px] text-[var(--text-muted)]">
                       IP: {s.ip_address || "n/a"} · Created {new Date(s.created_at).toLocaleString()}
                     </p>
                   </div>
                   <Button
                     variant="danger-outline"
                     size="sm"
+                    className="shrink-0"
                     onClick={() => setRevokeTarget(s)}
                   >
                     Revoke
@@ -785,6 +1135,7 @@ function SecuritySection() {
 function McpServersSection() {
   const qc = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingMcp, setEditingMcp] = useState<McpServerConfig | null>(null);
   const [name, setName] = useState("");
   const [transport, setTransport] = useState<"streamable_http" | "sse">("streamable_http");
   const [url, setUrl] = useState("");
@@ -797,9 +1148,48 @@ function McpServersSection() {
     queryFn: () => apiFetch<McpServerConfig[]>("/mcp"),
   });
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      apiFetch<McpServerConfig>("/mcp", {
+  const resetMcpModal = () => {
+    setEditingMcp(null);
+    setName("");
+    setTransport("streamable_http");
+    setUrl("");
+    setAuthHeader("");
+    setRequireApproval(true);
+  };
+
+  const openAddMcp = () => {
+    resetMcpModal();
+    setModalOpen(true);
+  };
+
+  const openEditMcp = (srv: McpServerConfig) => {
+    setEditingMcp(srv);
+    setName(srv.name);
+    setTransport(srv.transport);
+    setUrl(srv.url);
+    setAuthHeader("");
+    setRequireApproval(srv.require_approval);
+    setModalOpen(true);
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      if (editingMcp) {
+        const patch: Record<string, unknown> = {
+          name,
+          transport,
+          url,
+          require_approval: requireApproval,
+        };
+        if (authHeader.trim()) {
+          patch.headers = { Authorization: authHeader.trim() };
+        }
+        return apiFetch<McpServerConfig>(`/mcp/${editingMcp.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+        });
+      }
+      return apiFetch<McpServerConfig>("/mcp", {
         method: "POST",
         body: JSON.stringify({
           name,
@@ -808,16 +1198,15 @@ function McpServersSection() {
           headers: authHeader.trim() ? { Authorization: authHeader.trim() } : null,
           require_approval: requireApproval,
         }),
-      }),
+      });
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["mcp-servers"] });
       setModalOpen(false);
-      setName("");
-      setUrl("");
-      setAuthHeader("");
-      toast.success("MCP server added");
+      toast.success(editingMcp ? "MCP server updated" : "MCP server added");
+      resetMcpModal();
     },
-    onError: (err) => toast.error("Failed to add MCP server", err instanceof Error ? err.message : undefined),
+    onError: (err) => toast.error("Failed to save MCP server", err instanceof Error ? err.message : undefined),
   });
 
   const discoverMutation = useMutation({
@@ -850,7 +1239,7 @@ function McpServersSection() {
         title="MCP Servers"
         subtitle="Connect external Streamable HTTP or SSE MCP servers. Auth headers are AES-256-GCM encrypted."
         actions={
-          <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setModalOpen(true)}>
+          <Button leftIcon={<Plus className="h-4 w-4" />} onClick={openAddMcp}>
             Add MCP Server
           </Button>
         }
@@ -865,7 +1254,7 @@ function McpServersSection() {
             title="No MCP servers configured"
             description="Attach external Model Context Protocol servers to extend PMC with custom tools."
             action={
-              <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setModalOpen(true)}>
+              <Button leftIcon={<Plus className="h-4 w-4" />} onClick={openAddMcp}>
                 Add MCP Server
               </Button>
             }
@@ -873,20 +1262,19 @@ function McpServersSection() {
         ) : (
           <div className="space-y-3">
             {servers.map((srv) => (
-              <Card key={srv.id} hoverable>
-                <CardBody className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[15px] font-medium text-[var(--text-heading)]">
-                        {srv.name}
-                      </span>
-                      <Badge tone="brand">{srv.transport}</Badge>
-                      {srv.require_approval && <Badge tone="warning">Click-to-approve</Badge>}
-                      <Badge tone="neutral">{srv.tools.length} tools</Badge>
-                    </div>
-                    <p className="truncate text-xs text-[var(--text-muted)]">{srv.url}</p>
-                  </div>
-                  <div className="flex items-center gap-3">
+              <ResourceCard
+                key={srv.id}
+                title={srv.name}
+                badges={
+                  <>
+                    <Badge tone="brand">{srv.transport}</Badge>
+                    {srv.require_approval && <Badge tone="warning">Click-to-approve</Badge>}
+                    <Badge tone="neutral">{srv.tools.length} tools</Badge>
+                  </>
+                }
+                subtitle={srv.url}
+                actions={
+                  <>
                     <Button
                       size="sm"
                       variant="secondary"
@@ -896,6 +1284,13 @@ function McpServersSection() {
                     >
                       Discover Tools
                     </Button>
+                    <IconButton
+                      label="Edit MCP server"
+                      variant="secondary"
+                      size="sm"
+                      icon={<Pencil className="h-3.5 w-3.5" />}
+                      onClick={() => openEditMcp(srv)}
+                    />
                     <Switch
                       checked={srv.is_enabled}
                       onChange={(is_enabled) =>
@@ -909,9 +1304,9 @@ function McpServersSection() {
                       icon={<Trash2 className="h-4 w-4" />}
                       onClick={() => setDeleteMcpTarget(srv)}
                     />
-                  </div>
-                </CardBody>
-              </Card>
+                  </>
+                }
+              />
             ))}
           </div>
         )}
@@ -919,15 +1314,24 @@ function McpServersSection() {
 
       <Modal
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title="Add MCP Server"
+        onClose={() => {
+          setModalOpen(false);
+          resetMcpModal();
+        }}
+        title={editingMcp ? `Edit ${editingMcp.name}` : "Add MCP Server"}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setModalOpen(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setModalOpen(false);
+                resetMcpModal();
+              }}
+            >
               Cancel
             </Button>
-            <Button loading={createMutation.isPending} onClick={() => createMutation.mutate()}>
-              Save Server
+            <Button loading={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
+              {editingMcp ? "Save Changes" : "Save Server"}
             </Button>
           </>
         }
@@ -955,9 +1359,13 @@ function McpServersSection() {
             onChange={(e) => setUrl(e.target.value)}
           />
           <Input
-            label="Authorization Header (optional, encrypted)"
+            label={
+              editingMcp
+                ? "New Authorization Header (leave blank to keep existing)"
+                : "Authorization Header (optional, encrypted)"
+            }
             type="password"
-            placeholder="Bearer ..."
+            placeholder={editingMcp ? "Leave blank to keep existing header" : "Bearer ..."}
             value={authHeader}
             onChange={(e) => setAuthHeader(e.target.value)}
           />

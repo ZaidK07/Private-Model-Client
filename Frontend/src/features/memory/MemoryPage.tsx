@@ -129,8 +129,8 @@ export function MemoryPage() {
             }
           />
 
-          <div className="p-6 grid gap-5 lg:grid-cols-[1fr_290px] items-start">
-            <Card>
+          <div className="p-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_290px] items-start">
+            <Card className="min-w-0">
               <CardHeader>
                 <div>
                   <CardTitle>Primary Account Memory (Markdown)</CardTitle>
@@ -202,8 +202,8 @@ export function MemoryPage() {
             }
           />
 
-          <div className="p-6 grid gap-5 lg:grid-cols-[1fr_290px] items-start">
-            <Card>
+          <div className="p-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_290px] items-start">
+            <Card className="min-w-0">
               <CardHeader>
                 <div>
                   <CardTitle>Hybrid Knowledge Search (pgvector + FTS)</CardTitle>

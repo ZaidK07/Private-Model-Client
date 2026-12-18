@@ -9,12 +9,53 @@ SearchProviderType = Literal["duckduckgo", "tavily", "brave", "serper", "exa", "
 ExtractorProviderType = Literal["jina", "firecrawl"]
 
 
+def clean_model_ids(values: list[str] | None) -> list[str]:
+    """Strip, remove empty entries, and deduplicate model IDs preserving order."""
+    if not values:
+        return []
+    seen: set[str] = set()
+    cleaned: list[str] = []
+    for raw in values:
+        item = raw.strip()
+        if item and item not in seen:
+            seen.add(item)
+            cleaned.append(item)
+    return cleaned
+
+
+def resolve_active_models(
+    models: list[str] | None,
+    custom_models: list[str] | None,
+    enabled_models: list[str] | None,
+    default_model: str | None = None,
+) -> list[str]:
+    """Compute effective selectable models ordered with default_model first when present."""
+    combined = clean_model_ids([*(custom_models or []), *(models or [])])
+    enabled_cleaned = clean_model_ids(enabled_models)
+    if not enabled_cleaned:
+        return []
+
+    enabled_set = set(enabled_cleaned)
+    active = [m for m in combined if m in enabled_set]
+    for extra in enabled_cleaned:
+        if extra not in active:
+            active.append(extra)
+
+    dm = (default_model or "").strip()
+    if dm and dm in active:
+        return [dm, *[m for m in active if m != dm]]
+    return active
+
+
 class ProviderConfigCreate(BaseModel):
     provider_type: ProviderType
     label: str = Field(min_length=1, max_length=120)
     api_key: str | None = Field(default=None, max_length=512)
     base_url: str | None = Field(default=None, max_length=512)
     models: list[str] = Field(default_factory=list)
+    custom_models: list[str] = Field(default_factory=list)
+    enabled_models: list[str] = Field(default_factory=list)
+    default_model: str | None = Field(default=None, max_length=160)
     is_default: bool = False
     is_enabled: bool = True
 
@@ -24,6 +65,9 @@ class ProviderConfigUpdate(BaseModel):
     api_key: str | None = Field(default=None, max_length=512)
     base_url: str | None = Field(default=None, max_length=512)
     models: list[str] | None = None
+    custom_models: list[str] | None = None
+    enabled_models: list[str] | None = None
+    default_model: str | None = Field(default=None, max_length=160)
     is_default: bool | None = None
     is_enabled: bool | None = None
 
@@ -38,6 +82,10 @@ class ProviderConfigRead(BaseModel):
     has_api_key: bool
     base_url: str | None
     models: list[str]
+    custom_models: list[str]
+    enabled_models: list[str]
+    default_model: str | None
+    active_models: list[str]
     is_default: bool
     is_enabled: bool
     created_at: datetime
@@ -45,6 +93,10 @@ class ProviderConfigRead(BaseModel):
 
     @classmethod
     def from_orm_row(cls, row: object) -> "ProviderConfigRead":
+        models = list(row.models_json or [])  # type: ignore[attr-defined]
+        custom_models = list(getattr(row, "custom_models_json", None) or [])
+        enabled_models = list(getattr(row, "enabled_models_json", None) or [])
+        default_model = getattr(row, "default_model", None)
         return cls(
             id=row.id,  # type: ignore[attr-defined]
             provider_type=row.provider_type,  # type: ignore[attr-defined]
@@ -52,7 +104,13 @@ class ProviderConfigRead(BaseModel):
             key_preview=row.key_preview,  # type: ignore[attr-defined]
             has_api_key=bool(row.encrypted_api_key),  # type: ignore[attr-defined]
             base_url=row.base_url,  # type: ignore[attr-defined]
-            models=list(row.models_json or []),  # type: ignore[attr-defined]
+            models=models,
+            custom_models=custom_models,
+            enabled_models=enabled_models,
+            default_model=default_model,
+            active_models=resolve_active_models(
+                models, custom_models, enabled_models, default_model
+            ),
             is_default=row.is_default,  # type: ignore[attr-defined]
             is_enabled=row.is_enabled,  # type: ignore[attr-defined]
             created_at=row.created_at,  # type: ignore[attr-defined]

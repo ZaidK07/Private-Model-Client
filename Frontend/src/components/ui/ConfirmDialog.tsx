@@ -1,6 +1,7 @@
 import { useEffect } from "react";
-import { AlertTriangle, Trash2 } from "lucide-react";
+import { AlertCircle, X } from "lucide-react";
 import { Button } from "./Button";
+import { IconButton } from "./IconButton";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -14,6 +15,22 @@ export interface ConfirmDialogProps {
   loading?: boolean;
 }
 
+const TONE_BADGE_CLASS: Record<NonNullable<ConfirmDialogProps["tone"]>, string> = {
+  danger: "bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]",
+  warning: "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]",
+  primary: "bg-[var(--accent-success-soft)] text-[var(--accent-green)]",
+};
+
+const TONE_BUTTON_VARIANT = {
+  danger: "danger",
+  warning: "warning",
+  primary: "primary",
+} as const;
+
+/**
+ * Standardized confirmation dialog sharing the exact header/body/footer geometry
+ * of Modal across all tones; only badge/button color and text content change.
+ */
 export function ConfirmDialog({
   open,
   onClose,
@@ -36,43 +53,45 @@ export function ConfirmDialog({
 
   if (!open) return null;
 
-  const iconTone =
-    tone === "danger"
-      ? "bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]"
-      : tone === "warning"
-      ? "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]"
-      : "bg-[var(--accent-success-soft)] text-[var(--accent-green)]";
-
   return (
     <div
-      className="fixed inset-0 z-[1400] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[1400] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
       onClick={() => !loading && onClose()}
     >
       <div
         role="alertdialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center shadow-[var(--shadow-lg)]"
+        className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-lg)] overflow-hidden"
       >
-        <div
-          className={`mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full ${iconTone}`}
-        >
-          {tone === "danger" ? (
-            <Trash2 className="h-5 w-5" />
-          ) : (
-            <AlertTriangle className="h-5 w-5" />
-          )}
+        <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] px-5 py-4">
+          <h2 className="text-base font-semibold text-[var(--text-heading)]">{title}</h2>
+          <IconButton
+            label="Close dialog"
+            disabled={loading}
+            icon={<X className="h-4 w-4" />}
+            onClick={onClose}
+          />
         </div>
 
-        <h3 className="text-[17px] font-medium text-[var(--text-heading)]">{title}</h3>
-        <p className="mt-1.5 text-[13px] text-[var(--text-muted)] leading-relaxed">{description}</p>
+        <div className="flex items-start gap-3.5 px-5 py-5">
+          <span
+            aria-hidden="true"
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${TONE_BADGE_CLASS[tone]}`}
+          >
+            <AlertCircle className="h-5 w-5" />
+          </span>
+          <p className="min-w-0 flex-1 pt-0.5 text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+            {description}
+          </p>
+        </div>
 
-        <div className="mt-6 flex items-center justify-center gap-2.5">
+        <div className="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 px-5 py-3">
           <Button variant="secondary" disabled={loading} onClick={onClose}>
             {cancelLabel}
           </Button>
           <Button
-            variant={tone === "danger" ? "danger" : "primary"}
+            variant={TONE_BUTTON_VARIANT[tone]}
             loading={loading}
             onClick={onConfirm}
           >
