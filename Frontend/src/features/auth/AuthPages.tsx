@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Lock, Mail, User } from "lucide-react";
-import { Alert, Button, Card, CardBody, IconButton, Input } from "@/components/ui";
+import { Alert, BrandLogo, Button, Card, CardBody, IconButton, Input } from "@/components/ui";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
 import type { AuthTokenResponse } from "@/types/api";
@@ -22,9 +22,7 @@ function AuthShell({
           <Card className="shadow-[var(--shadow-md)]">
             <CardBody className="p-8 space-y-6">
               <div className="flex flex-col items-center text-center">
-                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--brand-primary)] text-white text-xl font-bold shadow-[var(--shadow-sm)]">
-                  P
-                </div>
+                <BrandLogo variant="auth" className="mb-4" />
                 <h1 className="text-[26px] font-medium tracking-tight text-[var(--text-heading)]">
                   {title}
                 </h1>

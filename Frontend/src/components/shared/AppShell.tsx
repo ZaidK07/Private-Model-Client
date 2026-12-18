@@ -13,7 +13,7 @@ import {
   Settings,
   Sun,
 } from "lucide-react";
-import { Avatar, Button } from "@/components/ui";
+import { Avatar, BrandLogo, Button } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
 import { useUiStore } from "@/stores/uiStore";
@@ -80,9 +80,7 @@ export function AppShell({
             }`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white text-[var(--brand-primary)] font-bold text-sm shadow-[var(--shadow-sm)]">
-                P
-              </div>
+              <BrandLogo variant="sidebar" />
               {sidebarOpen && (
                 <p className="truncate text-[14.5px] font-medium text-white leading-tight">
                   {account?.display_name ?? "PMC"}
