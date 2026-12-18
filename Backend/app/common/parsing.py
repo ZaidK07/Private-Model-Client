@@ -130,8 +130,7 @@ def extract_text_from_bytes(
             ]
             for r in rows[1:]:
                 vals = [
-                    str(c if c is not None else "").replace("\n", " ")
-                    for c in r[: len(header)]
+                    str(c if c is not None else "").replace("\n", " ") for c in r[: len(header)]
                 ]
                 md.append("| " + " | ".join(vals) + " |")
             sheets_out.append("\n".join(md))

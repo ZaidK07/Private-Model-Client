@@ -127,6 +127,4 @@ def build_embeddings_model(
     if ptype == "mistral":
         return MistralAIEmbeddings(model=model_id, api_key=api_key)
 
-    raise ValidationError(
-        f"Provider type '{ptype}' does not support embeddings in PMC."
-    )
+    raise ValidationError(f"Provider type '{ptype}' does not support embeddings in PMC.")

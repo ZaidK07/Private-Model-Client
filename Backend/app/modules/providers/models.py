@@ -27,9 +27,7 @@ class AccountToolSettings(Base, UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin
 
     __tablename__ = "account_tool_settings"
 
-    search_provider: Mapped[str] = mapped_column(
-        String(40), default="duckduckgo", nullable=False
-    )
+    search_provider: Mapped[str] = mapped_column(String(40), default="duckduckgo", nullable=False)
     encrypted_search_api_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     search_key_preview: Mapped[str | None] = mapped_column(String(32), nullable=True)
     searxng_url: Mapped[str | None] = mapped_column(String(512), nullable=True)

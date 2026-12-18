@@ -11,7 +11,7 @@ from app.config import get_settings
 
 # Import all ORM models so Alembic metadata includes every table.
 from app.modules.accounts.models import Account, RefreshSession  # noqa: F401
-from app.modules.chats.models import Chat, Message  # noqa: F401
+from app.modules.chats.models import Chat, Message, ToolApproval  # noqa: F401
 from app.modules.files.models import StoredFile  # noqa: F401
 from app.modules.providers.models import AccountToolSettings, ProviderConfig  # noqa: F401
 from app.modules.usage.models import UsageEvent  # noqa: F401

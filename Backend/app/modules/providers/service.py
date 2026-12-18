@@ -90,9 +90,7 @@ async def update_provider(
 
     if updates.get("is_default"):
         await db.execute(
-            update(ProviderConfig)
-            .where(ProviderConfig.id != provider_id)
-            .values(is_default=False)
+            update(ProviderConfig).where(ProviderConfig.id != provider_id).values(is_default=False)
         )
 
     if "api_key" in updates:
@@ -119,9 +117,7 @@ async def delete_provider(db: AsyncSession, provider_id: UUID) -> None:
     await db.flush()
 
 
-async def discover_provider_models(
-    db: AsyncSession, provider_id: UUID
-) -> DiscoveredModelsResponse:
+async def discover_provider_models(db: AsyncSession, provider_id: UUID) -> DiscoveredModelsResponse:
     aid = _require_account_id()
     row = await get_provider(db, provider_id)
     api_key = decrypt_secret(row.encrypted_api_key, aid) if row.encrypted_api_key else ""

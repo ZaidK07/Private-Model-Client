@@ -15,7 +15,10 @@ from app.modules.chats.schemas import (
     ChatRead,
     ChatStreamRequest,
     ChatUpdate,
+    ToolApprovalDecisionRequest,
+    ToolInfoRead,
 )
+from app.tools.registry import BUILTIN_TOOL_CATALOG
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -38,6 +41,21 @@ async def create_chat(
 ) -> ChatRead:
     row = await service.create_chat(db, payload)
     return ChatRead.model_validate(row)
+
+
+@router.get("/tools/catalog", response_model=list[ToolInfoRead])
+async def get_tools_catalog(
+    _current_account: Account = Depends(get_current_account),
+) -> list[ToolInfoRead]:
+    return [
+        ToolInfoRead(
+            name=t.name,
+            category=t.category,
+            description=t.description,
+            requires_approval=t.requires_approval,
+        )
+        for t in BUILTIN_TOOL_CATALOG
+    ]
 
 
 @router.get("/{chat_id}", response_model=ChatDetailRead)
@@ -87,6 +105,29 @@ async def stream_message(
 ) -> StreamingResponse:
     return StreamingResponse(
         service.stream_chat_turn(account=current_account, chat_id=chat_id, payload=payload),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/{chat_id}/approvals/{approval_id}")
+async def resolve_tool_approval(
+    chat_id: UUID,
+    approval_id: UUID,
+    payload: ToolApprovalDecisionRequest,
+    current_account: Account = Depends(get_current_account),
+) -> StreamingResponse:
+    return StreamingResponse(
+        service.stream_tool_approval_resume(
+            account=current_account,
+            chat_id=chat_id,
+            approval_id=approval_id,
+            approved=payload.approved,
+        ),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

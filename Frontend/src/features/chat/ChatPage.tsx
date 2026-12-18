@@ -35,6 +35,7 @@ import { AttachmentChip } from "@/components/shared/AttachmentChip";
 import { MarkdownRenderer } from "@/components/shared/MarkdownRenderer";
 import { ModelSelector } from "@/components/shared/ModelSelector";
 import { ThinkingBlock } from "@/components/shared/ThinkingBlock";
+import { ToolApprovalCard, type PendingApproval } from "@/components/shared/ToolApprovalCard";
 import { ToolCallCard } from "@/components/shared/ToolCallCard";
 import { apiFetch, authorizedFetchRaw } from "@/lib/api";
 import { streamSsePost } from "@/lib/sse";
@@ -68,6 +69,8 @@ export function ChatPage() {
   const [streamingThinking, setStreamingThinking] = useState("");
   const [streamingText, setStreamingText] = useState("");
   const [streamingTools, setStreamingTools] = useState<ToolCallRecord[]>([]);
+  const [streamingArtifacts, setStreamingArtifacts] = useState<ArtifactRecord[]>([]);
+  const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const [activeArtifact, setActiveArtifact] = useState<ArtifactRecord | null>(null);
@@ -205,6 +208,8 @@ export function ChatPage() {
     setStreamingThinking("");
     setStreamingText("");
     setStreamingTools([]);
+    setStreamingArtifacts([]);
+    setPendingApproval(null);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -249,6 +254,12 @@ export function ChatPage() {
                   : t
               )
             );
+          } else if (evt.event === "artifact_created") {
+            const art = evt.data as unknown as ArtifactRecord;
+            setStreamingArtifacts((p) => [...p, art]);
+            setActiveArtifact(art);
+          } else if (evt.event === "approval_required") {
+            setPendingApproval(evt.data as unknown as PendingApproval);
           } else if (evt.event === "error") {
             toast.error("Model stream error", String(evt.data.detail ?? "Unknown error"));
           }
@@ -264,9 +275,40 @@ export function ChatPage() {
       setStreamingThinking("");
       setStreamingText("");
       setStreamingTools([]);
+      setStreamingArtifacts([]);
       abortRef.current = null;
       qc.invalidateQueries({ queryKey: ["chat", opts.targetChatId] });
       qc.invalidateQueries({ queryKey: ["chats"] });
+    }
+  };
+
+  const handleApprovalDecision = async (approved: boolean) => {
+    if (!chatId || !pendingApproval) return;
+    const approvalId = pendingApproval.approval_id;
+    setPendingApproval(null);
+    setIsStreaming(true);
+    try {
+      await streamSsePost(
+        `/chats/${chatId}/approvals/${approvalId}`,
+        { approved },
+        (evt) => {
+          if (evt.event === "thinking_delta") {
+            setStreamingThinking((p) => p + String(evt.data.delta ?? ""));
+          } else if (evt.event === "text_delta") {
+            setStreamingText((p) => p + String(evt.data.delta ?? ""));
+          } else if (evt.event === "artifact_created") {
+            const art = evt.data as unknown as ArtifactRecord;
+            setActiveArtifact(art);
+          } else if (evt.event === "error") {
+            toast.error("Approval resume failed", String(evt.data.detail ?? "Error"));
+          }
+        }
+      );
+    } finally {
+      setIsStreaming(false);
+      setStreamingThinking("");
+      setStreamingText("");
+      qc.invalidateQueries({ queryKey: ["chat", chatId] });
     }
   };
 
@@ -590,8 +632,30 @@ export function ChatPage() {
                   ) : (
                     <Skeleton className="h-5 w-40" />
                   )}
+                  {streamingArtifacts.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {streamingArtifacts.map((art) => (
+                        <Button
+                          key={art.id}
+                          size="sm"
+                          variant="outline"
+                          leftIcon={<FileCode2 className="h-3.5 w-3.5" />}
+                          onClick={() => setActiveArtifact(art)}
+                        >
+                          {art.title}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
+            )}
+            {pendingApproval && (
+              <ToolApprovalCard
+                approval={pendingApproval}
+                loading={isStreaming}
+                onDecision={(ok) => void handleApprovalDecision(ok)}
+              />
             )}
             <div ref={bottomRef} />
           </div>

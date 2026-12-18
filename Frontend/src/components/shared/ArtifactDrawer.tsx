@@ -83,6 +83,18 @@ export function ArtifactDrawer({
         />
       )}
       {artifact?.type === "markdown" && <MarkdownRenderer content={artifact.content} />}
+      {artifact?.type === "image" && artifact.file_id && (
+        <div className="flex flex-col items-center gap-3">
+          <p className="text-xs text-[var(--text-muted)]">{artifact.content}</p>
+          <Button
+            variant="primary"
+            leftIcon={<Download className="h-4 w-4" />}
+            onClick={downloadArtifact}
+          >
+            Download Generated Image
+          </Button>
+        </div>
+      )}
       {(artifact?.type === "code" || artifact?.type === "file") && (
         <pre className="overflow-auto rounded-xl border border-[var(--border-subtle)] bg-[#0f172a] p-4 text-xs text-slate-100">
           <code>{artifact.content}</code>

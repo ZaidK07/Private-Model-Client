@@ -23,9 +23,7 @@ async def get_current_account(
     account_id = decode_access_token(credentials.credentials)
 
     res = await db.execute(
-        select(Account)
-        .where(Account.id == account_id)
-        .execution_options(include_all_tenants=True)
+        select(Account).where(Account.id == account_id).execution_options(include_all_tenants=True)
     )
     account = res.scalar_one_or_none()
     if account is None:

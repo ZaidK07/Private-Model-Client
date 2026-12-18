@@ -12,9 +12,7 @@ from app.modules.accounts.schemas import AccountUpdate, PasswordChangeRequest
 
 async def get_account_profile(db: AsyncSession, account_id: UUID) -> Account:
     result = await db.execute(
-        select(Account)
-        .where(Account.id == account_id)
-        .execution_options(include_all_tenants=True)
+        select(Account).where(Account.id == account_id).execution_options(include_all_tenants=True)
     )
     account = result.scalar_one_or_none()
     if account is None:

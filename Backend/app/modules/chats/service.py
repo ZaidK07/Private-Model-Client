@@ -1,3 +1,4 @@
+import json
 import time
 from collections import defaultdict
 from collections.abc import AsyncIterator
@@ -5,10 +6,11 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.agent_runner import AgentRunResult, run_langgraph_agent_stream
 from app.common.crypto import decrypt_secret
 from app.common.db import async_session_factory
 from app.common.exceptions import NotFoundError, ValidationError
@@ -23,7 +25,7 @@ from app.common.s3 import s3_storage
 from app.common.sse import format_sse
 from app.common.tenant import bind_tenant_context, current_account_id, set_postgres_rls_context
 from app.modules.accounts.models import Account
-from app.modules.chats.models import Chat, Message
+from app.modules.chats.models import Chat, Message, ToolApproval
 from app.modules.chats.schemas import (
     ChatCreate,
     ChatDetailRead,
@@ -34,7 +36,10 @@ from app.modules.chats.schemas import (
 )
 from app.modules.files.models import StoredFile
 from app.modules.providers.models import ProviderConfig
+from app.modules.providers.service import get_or_create_tool_settings
 from app.modules.usage.service import record_usage_event
+from app.tools import ToolRuntimeContext
+from app.tools.registry import BUILTIN_TOOL_CATALOG, build_builtin_tools
 
 
 def _require_account_id() -> UUID:
@@ -122,9 +127,7 @@ async def delete_chat(db: AsyncSession, chat_id: UUID) -> None:
 async def get_chat_detail(db: AsyncSession, chat_id: UUID) -> ChatDetailRead:
     chat = await get_chat(db, chat_id)
     res = await db.execute(
-        select(Message)
-        .where(Message.chat_id == chat_id)
-        .order_by(Message.created_at.asc())
+        select(Message).where(Message.chat_id == chat_id).order_by(Message.created_at.asc())
     )
     all_msgs = list(res.scalars().all())
     by_id = {m.id: m for m in all_msgs}
@@ -146,10 +149,7 @@ async def get_chat_detail(db: AsyncSession, chat_id: UUID) -> ChatDetailRead:
         cur = node.parent_id
     path.reverse()
 
-    items = [
-        _to_message_read(m, [s.id for s in children_map.get(m.parent_id, [])])
-        for m in path
-    ]
+    items = [_to_message_read(m, [s.id for s in children_map.get(m.parent_id, [])]) for m in path]
     return ChatDetailRead(chat=ChatRead.model_validate(chat), messages=items)
 
 
@@ -158,9 +158,7 @@ async def switch_chat_branch(
 ) -> ChatDetailRead:
     chat = await get_chat(db, chat_id)
     res = await db.execute(
-        select(Message)
-        .where(Message.chat_id == chat_id)
-        .order_by(Message.created_at.asc())
+        select(Message).where(Message.chat_id == chat_id).order_by(Message.created_at.asc())
     )
     all_msgs = list(res.scalars().all())
     by_id = {m.id: m for m in all_msgs}
@@ -171,7 +169,6 @@ async def switch_chat_branch(
     for m in all_msgs:
         children_map[m.parent_id].append(m)
 
-    # Walk down to the latest leaf in the chosen subtree
     cur_id = target_message_id
     while children_map.get(cur_id):
         cur_id = children_map[cur_id][-1].id
@@ -217,7 +214,6 @@ async def _resolve_provider_and_model(
 async def _transcribe_audio_fallback(
     db: AsyncSession, account_id: UUID, filename: str, data: bytes, content_type: str
 ) -> str | None:
-    """Transcribe audio attachment using an enabled OpenAI/compatible provider if available."""
     res = await db.execute(
         select(ProviderConfig).where(
             ProviderConfig.provider_type.in_(["openai", "openai_compatible"]),
@@ -294,9 +290,7 @@ async def _build_human_message(
                         db, account_id, f.filename, raw, f.content_type
                     )
                     if transcript:
-                        text_sections.append(
-                            f"### Audio Transcript ({f.filename})\n{transcript}"
-                        )
+                        text_sections.append(f"### Audio Transcript ({f.filename})\n{transcript}")
                     else:
                         text_sections.append(
                             f"[Audio attached: {f.filename} — configure an OpenAI provider "
@@ -328,28 +322,10 @@ async def _build_human_message(
 
 
 def _extract_chunk_parts(chunk: Any) -> tuple[str, str]:
-    """Normalize text and reasoning/thinking deltas across LangChain providers."""
-    thinking = ""
-    text = ""
+    """Kept as clean helper for direct unit tests and adapter reuse."""
+    from app.common.agent_runner import _extract_chunk_parts as runner_extract
 
-    add_kwargs = getattr(chunk, "additional_kwargs", None) or {}
-    if isinstance(add_kwargs.get("reasoning_content"), str):
-        thinking += add_kwargs["reasoning_content"]
-
-    content = getattr(chunk, "content", "")
-    if isinstance(content, str):
-        text += content
-    elif isinstance(content, list):
-        for part in content:
-            if isinstance(part, str):
-                text += part
-            elif isinstance(part, dict):
-                ptype = part.get("type")
-                if ptype == "thinking" and isinstance(part.get("thinking"), str):
-                    thinking += part["thinking"]
-                elif ptype == "text" and isinstance(part.get("text"), str):
-                    text += part["text"]
-    return thinking, text
+    return runner_extract(chunk)
 
 
 async def _maybe_generate_title(
@@ -384,8 +360,10 @@ async def _maybe_generate_title(
                 resp = await llm.ainvoke([HumanMessage(content=prompt)])
                 latency_ms = int((time.monotonic() - t0) * 1000)
                 raw_title = (
-                    resp.content if isinstance(resp.content, str) else str(resp.content)
-                ).strip().strip('"\'.')[:120]
+                    (resp.content if isinstance(resp.content, str) else str(resp.content))
+                    .strip()
+                    .strip("\"'.")[:120]
+                )
                 if not raw_title:
                     return None
 
@@ -408,13 +386,37 @@ async def _maybe_generate_title(
         return None
 
 
+async def _assemble_tools_and_system(
+    db: AsyncSession,
+    *,
+    account: Account,
+    chat: Chat,
+    tool_ctx: ToolRuntimeContext,
+) -> tuple[list[BaseMessage], list[Any], set[str]]:
+    sys_parts: list[str] = [
+        "You are PMC (Private Model Client), a helpful and accurate AI assistant. "
+        "When you use tools, cite URLs or file outputs accurately "
+        "and never fabricate retrieved facts."
+    ]
+    if account.profile_bio:
+        sys_parts.append(f"User Profile:\n{account.profile_bio}")
+    if account.global_instructions:
+        sys_parts.append(f"Global Instructions:\n{account.global_instructions}")
+    if chat.system_prompt_override:
+        sys_parts.append(f"Chat Instructions:\n{chat.system_prompt_override}")
+
+    tools = build_builtin_tools(tool_ctx)
+    requires_approval = {t.name for t in BUILTIN_TOOL_CATALOG if t.requires_approval}
+    return [SystemMessage(content="\n\n".join(sys_parts))], tools, requires_approval
+
+
 async def stream_chat_turn(
     *,
     account: Account,
     chat_id: UUID,
     payload: ChatStreamRequest,
 ) -> AsyncIterator[str]:
-    """Stream an assistant response over SSE, persisting message tree & usage."""
+    """Stream a LangGraph tool-capable assistant turn over SSE."""
     account_id = account.id
     t_start = time.monotonic()
 
@@ -434,7 +436,6 @@ async def stream_chat_turn(
                 if payload.model_id:
                     chat.model_id = payload.model_id
 
-                # Load existing messages in chat
                 msg_res = await db.execute(
                     select(Message)
                     .where(Message.chat_id == chat_id)
@@ -448,7 +449,6 @@ async def stream_chat_turn(
                     target = by_id.get(payload.regenerate_from_message_id)
                     if target is None:
                         raise NotFoundError("Message to regenerate not found.")
-                    # If target is assistant, keep its parent user message; if user, use it directly
                     if target.role == "assistant" and target.parent_id in by_id:
                         user_msg = by_id[target.parent_id]
                     else:
@@ -487,7 +487,6 @@ async def stream_chat_turn(
                     await db.refresh(user_msg)
                     by_id[user_msg.id] = user_msg
 
-                # Build ancestor chain from root to user_msg
                 chain: list[Message] = []
                 cur_id: UUID | None = user_msg.id
                 seen: set[UUID] = set()
@@ -498,19 +497,19 @@ async def stream_chat_turn(
                     cur_id = node.parent_id
                 chain.reverse()
 
-                # Assemble 3-tier system prompt
-                sys_parts: list[str] = []
-                if account.profile_bio:
-                    sys_parts.append(f"User Profile:\n{account.profile_bio}")
-                if account.global_instructions:
-                    sys_parts.append(f"Global Instructions:\n{account.global_instructions}")
-                if chat.system_prompt_override:
-                    sys_parts.append(f"Chat Instructions:\n{chat.system_prompt_override}")
+                tool_settings = await get_or_create_tool_settings(db)
+                tool_ctx = ToolRuntimeContext(
+                    account_id=account_id,
+                    db=db,
+                    tool_settings=tool_settings,
+                    chat_id=chat_id,
+                    agent_id=chat.agent_id,
+                )
+                sys_msgs, tools, requires_approval = await _assemble_tools_and_system(
+                    db, account=account, chat=chat, tool_ctx=tool_ctx
+                )
 
-                lc_messages: list[BaseMessage] = []
-                if sys_parts:
-                    lc_messages.append(SystemMessage(content="\n\n".join(sys_parts)))
-
+                lc_messages: list[BaseMessage] = list(sys_msgs)
                 for m in chain:
                     if m.role == "user":
                         lc_messages.append(
@@ -544,33 +543,22 @@ async def stream_chat_turn(
                     streaming=True,
                 )
 
-                full_text: list[str] = []
-                full_thinking: list[str] = []
-                in_tokens = 0
-                out_tokens = 0
-                cached_tokens = 0
-                reasoning_tokens = 0
+                run_result = AgentRunResult()
+                async for evt_name, evt_data in run_langgraph_agent_stream(
+                    llm=llm,
+                    messages=lc_messages,
+                    tools=tools,
+                    ctx=tool_ctx,
+                    requires_approval_tools=requires_approval,
+                ):
+                    if evt_name == "_result":
+                        run_result = evt_data["result"]
+                    else:
+                        if evt_name == "approval_required":
+                            # Persist partial assistant message + ToolApproval row cleanly
+                            continue
+                        yield format_sse(evt_name, evt_data)
 
-                async for chunk in llm.astream(lc_messages):
-                    thinking_delta, text_delta = _extract_chunk_parts(chunk)
-                    if thinking_delta:
-                        full_thinking.append(thinking_delta)
-                        yield format_sse("thinking_delta", {"delta": thinking_delta})
-                    if text_delta:
-                        full_text.append(text_delta)
-                        yield format_sse("text_delta", {"delta": text_delta})
-
-                    usage = getattr(chunk, "usage_metadata", None) or {}
-                    if usage:
-                        in_tokens = int(usage.get("input_tokens") or in_tokens)
-                        out_tokens = int(usage.get("output_tokens") or out_tokens)
-                        in_details = usage.get("input_token_details") or {}
-                        out_details = usage.get("output_token_details") or {}
-                        cached_tokens = int(in_details.get("cache_read") or cached_tokens)
-                        reasoning_tokens = int(out_details.get("reasoning") or reasoning_tokens)
-
-                assistant_text = "".join(full_text)
-                reasoning_text = "".join(full_thinking) or None
                 latency_ms = int((time.monotonic() - t_start) * 1000)
 
                 assistant_msg = Message(
@@ -578,12 +566,14 @@ async def stream_chat_turn(
                     chat_id=chat_id,
                     parent_id=user_msg.id,
                     role="assistant",
-                    content=assistant_text,
-                    reasoning_content=reasoning_text,
+                    content=run_result.text,
+                    reasoning_content=run_result.reasoning or None,
+                    tool_calls_json=run_result.tool_calls,
+                    artifacts_json=run_result.artifacts,
                     provider_type=provider.provider_type,
                     model_id=model_id,
-                    input_tokens=in_tokens,
-                    output_tokens=out_tokens,
+                    input_tokens=run_result.input_tokens,
+                    output_tokens=run_result.output_tokens,
                     latency_ms=latency_ms,
                 )
                 db.add(assistant_msg)
@@ -593,15 +583,39 @@ async def stream_chat_turn(
                 chat_row = await get_chat(db, chat_id)
                 chat_row.active_leaf_id = assistant_msg.id
 
+                if run_result.pending_approval is not None:
+                    approval = ToolApproval(
+                        account_id=account_id,
+                        chat_id=chat_id,
+                        message_id=assistant_msg.id,
+                        tool_call_id=run_result.pending_approval["tool_call_id"],
+                        tool_name=run_result.pending_approval["tool_name"],
+                        args_json=run_result.pending_approval["args"],
+                        status="pending",
+                    )
+                    db.add(approval)
+                    await db.flush()
+                    await db.refresh(approval)
+                    await db.commit()
+                    yield format_sse(
+                        "approval_required",
+                        {
+                            "approval_id": str(approval.id),
+                            "message_id": str(assistant_msg.id),
+                            **run_result.pending_approval,
+                        },
+                    )
+                    return
+
                 usage_row = await record_usage_event(
                     db,
                     provider_type=provider.provider_type,
                     model_id=model_id,
                     call_type="chat",
-                    input_tokens=in_tokens,
-                    output_tokens=out_tokens,
-                    cached_tokens=cached_tokens,
-                    reasoning_tokens=reasoning_tokens,
+                    input_tokens=run_result.input_tokens,
+                    output_tokens=run_result.output_tokens,
+                    cached_tokens=run_result.cached_tokens,
+                    reasoning_tokens=run_result.reasoning_tokens,
                     latency_ms=latency_ms,
                     chat_id=chat_id,
                     agent_id=chat_row.agent_id,
@@ -611,8 +625,8 @@ async def stream_chat_turn(
                 yield format_sse(
                     "usage_recorded",
                     {
-                        "input_tokens": in_tokens,
-                        "output_tokens": out_tokens,
+                        "input_tokens": run_result.input_tokens,
+                        "output_tokens": run_result.output_tokens,
                         "estimated_cost_usd": str(usage_row.estimated_cost_usd),
                         "latency_ms": latency_ms,
                     },
@@ -625,7 +639,7 @@ async def stream_chat_turn(
                         provider=provider,
                         model_id=model_id,
                         user_text=user_msg.content,
-                        assistant_text=assistant_text,
+                        assistant_text=run_result.text,
                     )
                     if new_title:
                         yield format_sse("title_updated", {"title": new_title})
@@ -636,6 +650,181 @@ async def stream_chat_turn(
                         "chat_id": str(chat_id),
                         "assistant_message_id": str(assistant_msg.id),
                     },
+                )
+    except Exception as exc:
+        yield format_sse("error", {"detail": str(exc)})
+
+
+async def stream_tool_approval_resume(
+    *,
+    account: Account,
+    chat_id: UUID,
+    approval_id: UUID,
+    approved: bool,
+) -> AsyncIterator[str]:
+    """Execute or deny a paused tool call and resume the LangGraph response stream."""
+    account_id = account.id
+    t_start = time.monotonic()
+
+    try:
+        async with async_session_factory() as db:
+            with bind_tenant_context(account_id):
+                await set_postgres_rls_context(db, account_id)
+                res = await db.execute(
+                    select(ToolApproval).where(
+                        ToolApproval.id == approval_id,
+                        ToolApproval.chat_id == chat_id,
+                    )
+                )
+                approval = res.scalar_one_or_none()
+                if approval is None:
+                    raise NotFoundError("Tool approval request not found.")
+                if approval.status != "pending":
+                    raise ValidationError("This tool approval has already been resolved.")
+
+                chat = await get_chat(db, chat_id)
+                msg_res = await db.execute(select(Message).where(Message.id == approval.message_id))
+                assistant_msg = msg_res.scalar_one()
+
+                provider, model_id = await _resolve_provider_and_model(
+                    db, provider_id=chat.provider_id, model_id=chat.model_id
+                )
+                tool_settings = await get_or_create_tool_settings(db)
+                tool_ctx = ToolRuntimeContext(
+                    account_id=account_id,
+                    db=db,
+                    tool_settings=tool_settings,
+                    chat_id=chat_id,
+                    agent_id=chat.agent_id,
+                )
+                sys_msgs, tools, requires_approval = await _assemble_tools_and_system(
+                    db, account=account, chat=chat, tool_ctx=tool_ctx
+                )
+                tool_map = {t.name: t for t in tools}
+
+                if approved:
+                    approval.status = "approved"
+                    t0 = time.monotonic()
+                    tool_obj = tool_map.get(approval.tool_name)
+                    if tool_obj is None:
+                        status_val = "error"
+                        tool_output = json.dumps({"status": "error", "detail": "Tool unavailable."})
+                    else:
+                        try:
+                            raw_out = await tool_obj.ainvoke(approval.args_json)
+                            status_val = "completed"
+                            tool_output = (
+                                raw_out
+                                if isinstance(raw_out, str)
+                                else json.dumps(raw_out, default=str)
+                            )
+                        except Exception as exc:
+                            status_val = "error"
+                            tool_output = json.dumps({"status": "error", "detail": str(exc)})
+                    dur = int((time.monotonic() - t0) * 1000)
+                else:
+                    approval.status = "denied"
+                    status_val = "denied"
+                    dur = 0
+                    tool_output = json.dumps(
+                        {"status": "denied", "detail": "User denied execution of this tool."}
+                    )
+
+                updated_calls = list(assistant_msg.tool_calls_json or [])
+                for tc in updated_calls:
+                    if tc.get("id") == approval.tool_call_id:
+                        tc["status"] = status_val
+                        tc["output"] = tool_output[:16000]
+                        tc["duration_ms"] = dur
+                assistant_msg.tool_calls_json = updated_calls
+                await db.flush()
+
+                yield format_sse(
+                    "tool_call_result",
+                    {
+                        "id": approval.tool_call_id,
+                        "name": approval.tool_name,
+                        "status": status_val,
+                        "output": tool_output[:16000],
+                        "duration_ms": dur,
+                    },
+                )
+                for art in tool_ctx.emitted_artifacts:
+                    assistant_msg.artifacts_json = [*list(assistant_msg.artifacts_json or []), art]
+                    yield format_sse("artifact_created", art)
+
+                # Build continuation messages with the resolved ToolMessage
+                detail = await get_chat_detail(db, chat_id)
+                lc_messages: list[BaseMessage] = list(sys_msgs)
+                for m in detail.messages:
+                    if m.id == assistant_msg.id:
+                        break
+                    if m.role == "user":
+                        lc_messages.append(HumanMessage(content=m.content))
+                    elif m.role == "assistant":
+                        lc_messages.append(AIMessage(content=m.content))
+
+                lc_messages.append(
+                    AIMessage(
+                        content=assistant_msg.content,
+                        tool_calls=[
+                            {
+                                "id": approval.tool_call_id,
+                                "name": approval.tool_name,
+                                "args": approval.args_json,
+                            }
+                        ],
+                    )
+                )
+                lc_messages.append(
+                    ToolMessage(
+                        content=tool_output,
+                        tool_call_id=approval.tool_call_id,
+                        name=approval.tool_name,
+                    )
+                )
+
+                llm = build_chat_model(
+                    provider, account_id=account_id, model_id=model_id, streaming=True
+                )
+                run_result = AgentRunResult()
+                async for evt_name, evt_data in run_langgraph_agent_stream(
+                    llm=llm,
+                    messages=lc_messages,
+                    tools=tools,
+                    ctx=tool_ctx,
+                    requires_approval_tools=requires_approval,
+                ):
+                    if evt_name == "_result":
+                        run_result = evt_data["result"]
+                    elif evt_name != "approval_required":
+                        yield format_sse(evt_name, evt_data)
+
+                assistant_msg.content = (assistant_msg.content + "\n" + run_result.text).strip()
+                assistant_msg.tool_calls_json = [*updated_calls, *run_result.tool_calls]
+                assistant_msg.artifacts_json = [
+                    *list(assistant_msg.artifacts_json or []),
+                    *run_result.artifacts,
+                ]
+                assistant_msg.input_tokens += run_result.input_tokens
+                assistant_msg.output_tokens += run_result.output_tokens
+                latency_ms = int((time.monotonic() - t_start) * 1000)
+
+                await record_usage_event(
+                    db,
+                    provider_type=provider.provider_type,
+                    model_id=model_id,
+                    call_type="tool_loop",
+                    input_tokens=run_result.input_tokens,
+                    output_tokens=run_result.output_tokens,
+                    latency_ms=latency_ms,
+                    chat_id=chat_id,
+                    agent_id=chat.agent_id,
+                )
+                await db.commit()
+                yield format_sse(
+                    "run_completed",
+                    {"chat_id": str(chat_id), "assistant_message_id": str(assistant_msg.id)},
                 )
     except Exception as exc:
         yield format_sse("error", {"detail": str(exc)})

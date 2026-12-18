@@ -33,9 +33,7 @@ MODEL_PRICING_PER_1M: dict[str, tuple[Decimal, Decimal]] = {
 }
 
 
-def estimate_token_cost_usd(
-    model_id: str, input_tokens: int, output_tokens: int
-) -> Decimal:
+def estimate_token_cost_usd(model_id: str, input_tokens: int, output_tokens: int) -> Decimal:
     """Estimate USD cost for a model call from known pricing prefixes."""
     normalized = model_id.lower().split("/")[-1]
     rates = MODEL_PRICING_PER_1M.get(normalized)

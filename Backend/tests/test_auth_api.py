@@ -18,9 +18,7 @@ async def test_auth_lifecycle_and_refresh_reuse_detection(client: AsyncClient) -
     refresh_1 = data["refresh_token"]
 
     # Fetch profile + update global instructions
-    me = await client.get(
-        "/api/v1/accounts/me", headers={"Authorization": f"Bearer {access_1}"}
-    )
+    me = await client.get("/api/v1/accounts/me", headers={"Authorization": f"Bearer {access_1}"})
     assert me.status_code == 200
     assert me.json()["email"] == "founder@example.com"
 

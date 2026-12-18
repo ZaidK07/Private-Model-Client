@@ -75,3 +75,14 @@ class ChatStreamRequest(BaseModel):
 
 class BranchSwitchRequest(BaseModel):
     message_id: UUID
+
+
+class ToolApprovalDecisionRequest(BaseModel):
+    approved: bool
+
+
+class ToolInfoRead(BaseModel):
+    name: str
+    category: str
+    description: str
+    requires_approval: bool
