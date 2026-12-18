@@ -88,3 +88,77 @@ export interface UsageSummary {
   by_provider: UsageBreakdownItem[];
   daily: UsageDailyItem[];
 }
+
+export interface Chat {
+  id: string;
+  title: string;
+  agent_id: string | null;
+  provider_id: string | null;
+  model_id: string | null;
+  system_prompt_override: string | null;
+  active_leaf_id: string | null;
+  is_pinned: boolean;
+  is_archived: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MessageAttachment {
+  file_id: string;
+  filename: string;
+  content_type: string;
+  category: string;
+}
+
+export interface ToolCallRecord {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  status: "running" | "completed" | "error" | "approval_required" | "denied";
+  output?: string;
+  duration_ms?: number;
+}
+
+export interface ArtifactRecord {
+  id: string;
+  type: "mermaid" | "html" | "svg" | "markdown" | "code" | "file" | "image";
+  title: string;
+  content: string;
+  language?: string;
+  file_id?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  chat_id: string;
+  parent_id: string | null;
+  role: "user" | "assistant" | "system";
+  content: string;
+  reasoning_content: string | null;
+  attachments: MessageAttachment[];
+  tool_calls: ToolCallRecord[];
+  artifacts: ArtifactRecord[];
+  provider_type: string | null;
+  model_id: string | null;
+  input_tokens: number;
+  output_tokens: number;
+  latency_ms: number;
+  sibling_ids: string[];
+  created_at: string;
+}
+
+export interface ChatDetail {
+  chat: Chat;
+  messages: ChatMessage[];
+}
+
+export interface StoredFile {
+  id: string;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  category: string;
+  checksum_sha256: string;
+  has_extracted_text: boolean;
+  created_at: string;
+}

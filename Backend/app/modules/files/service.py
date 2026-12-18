@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.common.exceptions import NotFoundError, ValidationError
+from app.common.parsing import extract_text_from_bytes
 from app.common.s3 import s3_storage, sanitize_filename
 from app.common.tenant import current_account_id
 from app.config import get_settings
@@ -35,6 +36,14 @@ async def save_uploaded_file(
     aid = _require_account_id()
     safe_name = sanitize_filename(filename)
     checksum = hashlib.sha256(data).hexdigest()
+
+    if extracted_text is None:
+        try:
+            extracted_text = extract_text_from_bytes(
+                data, filename=safe_name, content_type=content_type or ""
+            )
+        except Exception:
+            extracted_text = None
 
     s3_key = await s3_storage.upload_bytes(
         account_id=aid,

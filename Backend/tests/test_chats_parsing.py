@@ -1,0 +1,207 @@
+import io
+from collections.abc import AsyncIterator
+from types import SimpleNamespace
+from unittest.mock import patch
+from uuid import UUID
+
+from docx import Document as DocxDocument
+from httpx import AsyncClient
+from openpyxl import Workbook
+from pptx import Presentation
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.common.db import Base
+from app.common.parsing import extract_text_from_bytes
+from app.common.tenant import bind_tenant_context
+from app.modules.accounts.models import Account
+from app.modules.chats import service as chat_service
+from app.modules.chats.models import Message
+from app.modules.chats.schemas import ChatCreate, ChatStreamRequest
+from app.modules.providers.models import ProviderConfig
+
+
+async def _register(client: AsyncClient, email: str) -> str:
+    res = await client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "display_name": email.split("@")[0], "password": "Password123!"},
+    )
+    assert res.status_code == 201
+    return res.json()["access_token"]
+
+
+def test_document_extractors_csv_docx_pptx_xlsx() -> None:
+    csv_out = extract_text_from_bytes(b"name,score\nAlice,99\nBob,88", filename="scores.csv")
+    assert csv_out is not None and "| Alice | 99 |" in csv_out
+
+    doc = DocxDocument()
+    doc.add_paragraph("Quarterly Architecture Review")
+    buf_docx = io.BytesIO()
+    doc.save(buf_docx)
+    docx_out = extract_text_from_bytes(buf_docx.getvalue(), filename="review.docx")
+    assert docx_out is not None and "Quarterly Architecture Review" in docx_out
+
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[1])
+    slide.shapes.title.text = "PMC Roadmap"
+    buf_pptx = io.BytesIO()
+    prs.save(buf_pptx)
+    pptx_out = extract_text_from_bytes(buf_pptx.getvalue(), filename="deck.pptx")
+    assert pptx_out is not None and "PMC Roadmap" in pptx_out
+
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Region", "ARR"])
+    ws.append(["US", 120000])
+    buf_xlsx = io.BytesIO()
+    wb.save(buf_xlsx)
+    xlsx_out = extract_text_from_bytes(buf_xlsx.getvalue(), filename="arr.xlsx")
+    assert xlsx_out is not None and "120000" in xlsx_out
+
+
+async def test_chat_crud_and_tenant_isolation(client: AsyncClient) -> None:
+    tok1 = await _register(client, "chat1@example.com")
+    tok2 = await _register(client, "chat2@example.com")
+
+    created = await client.post(
+        "/api/v1/chats",
+        headers={"Authorization": f"Bearer {tok1}"},
+        json={"title": "Secret Research"},
+    )
+    assert created.status_code == 201
+    chat_id = created.json()["id"]
+
+    # User 2 cannot list or fetch User 1's chat
+    l2 = await client.get("/api/v1/chats", headers={"Authorization": f"Bearer {tok2}"})
+    assert l2.status_code == 200 and l2.json() == []
+
+    g2 = await client.get(f"/api/v1/chats/{chat_id}", headers={"Authorization": f"Bearer {tok2}"})
+    assert g2.status_code == 404
+
+
+async def test_chat_tree_branching_and_streaming(db_session: AsyncSession) -> None:
+    acc = Account(email="stream@example.com", display_name="Streamer", password_hash="x")
+    db_session.add(acc)
+    await db_session.flush()
+
+    with bind_tenant_context(acc.id):
+        prov = ProviderConfig(
+            account_id=acc.id,
+            provider_type="openai",
+            label="Test OpenAI",
+            encrypted_api_key=None,
+            models_json=["gpt-4o-mini"],
+            is_default=True,
+        )
+        db_session.add(prov)
+        await db_session.flush()
+
+        chat = await chat_service.create_chat(db_session, ChatCreate(title="Branch Test"))
+        m1 = Message(account_id=acc.id, chat_id=chat.id, parent_id=None, role="user", content="Hi")
+        db_session.add(m1)
+        await db_session.flush()
+
+        a1 = Message(
+            account_id=acc.id,
+            chat_id=chat.id,
+            parent_id=m1.id,
+            role="assistant",
+            content="Branch A",
+        )
+        a2 = Message(
+            account_id=acc.id,
+            chat_id=chat.id,
+            parent_id=m1.id,
+            role="assistant",
+            content="Branch B",
+        )
+        db_session.add_all([a1, a2])
+        await db_session.flush()
+        chat.active_leaf_id = a2.id
+        await db_session.flush()
+
+        detail_b = await chat_service.get_chat_detail(db_session, chat.id)
+        assert [m.content for m in detail_b.messages] == ["Hi", "Branch B"]
+        assert len(detail_b.messages[1].sibling_ids) == 2
+
+        detail_a = await chat_service.switch_chat_branch(db_session, chat.id, a1.id)
+        assert [m.content for m in detail_a.messages] == ["Hi", "Branch A"]
+
+        # Verify SSE event helper & chunk extractor
+        thinking, text = chat_service._extract_chunk_parts(
+            SimpleNamespace(
+                additional_kwargs={"reasoning_content": "step1 "},
+                content=[{"type": "text", "text": "Hello"}],
+            )
+        )
+        assert thinking == "step1 "
+        assert text == "Hello"
+
+
+async def test_stream_turn_emits_sse_with_mock_llm() -> None:
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    sf = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+
+    class _FakeLLM:
+        async def astream(self, _messages: list) -> AsyncIterator[SimpleNamespace]:
+            yield SimpleNamespace(
+                additional_kwargs={"reasoning_content": "Thinking..."},
+                content="",
+                usage_metadata=None,
+            )
+            yield SimpleNamespace(
+                additional_kwargs={},
+                content="Final answer.",
+                usage_metadata={"input_tokens": 12, "output_tokens": 5},
+            )
+
+        async def ainvoke(self, _messages: list) -> SimpleNamespace:
+            return SimpleNamespace(
+                content="Helpful Chat Title",
+                usage_metadata={"input_tokens": 10, "output_tokens": 4},
+            )
+
+    async with sf() as db:
+        acc = Account(email="sse@example.com", display_name="SSE", password_hash="x")
+        db.add(acc)
+        await db.commit()
+        await db.refresh(acc)
+
+        with bind_tenant_context(acc.id):
+            prov = ProviderConfig(
+                account_id=acc.id,
+                provider_type="openai",
+                label="Mock OpenAI",
+                models_json=["gpt-4o-mini"],
+                is_default=True,
+            )
+            db.add(prov)
+            await db.flush()
+            chat = await chat_service.create_chat(db, ChatCreate())
+            await db.commit()
+            chat_id: UUID = chat.id
+
+    with (
+        patch.object(chat_service, "async_session_factory", sf),
+        patch.object(chat_service, "build_chat_model", return_value=_FakeLLM()),
+    ):
+        events: list[str] = []
+        async for chunk in chat_service.stream_chat_turn(
+            account=acc,
+            chat_id=chat_id,
+            payload=ChatStreamRequest(content="Explain PMC"),
+        ):
+            events.append(chunk)
+
+    joined = "".join(events)
+    assert "event: run_started" in joined
+    assert "event: thinking_delta" in joined
+    assert "event: text_delta" in joined
+    assert "event: usage_recorded" in joined
+    assert "event: title_updated" in joined
+    assert "event: run_completed" in joined
+
+    await engine.dispose()

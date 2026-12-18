@@ -3,9 +3,10 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/shared/AppShell";
 import { Card, CardBody, EmptyState, ToastContainer } from "@/components/ui";
 import { LoginPage, RegisterPage } from "@/features/auth/AuthPages";
+import { ChatPage } from "@/features/chat/ChatPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { useAuthStore } from "@/stores/authStore";
-import { BarChart3, Bot, Brain, MessageSquare } from "lucide-react";
+import { BarChart3, Bot, Brain } from "lucide-react";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -51,11 +52,17 @@ export function App() {
             element={
               <ProtectedRoute>
                 <AppShell>
-                  <PhasePlaceholder
-                    icon={<MessageSquare className="h-5 w-5" />}
-                    title="Chat Workspace (Phase 3)"
-                    description="Streaming chat, branching, reasoning blocks, and multimodal attachments arrive next."
-                  />
+                  <ChatPage />
+                </AppShell>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/chat/:chatId"
+            element={
+              <ProtectedRoute>
+                <AppShell>
+                  <ChatPage />
                 </AppShell>
               </ProtectedRoute>
             }
