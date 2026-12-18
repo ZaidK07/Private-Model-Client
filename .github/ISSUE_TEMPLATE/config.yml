@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Report
+    url: https://github.com/ZaidK07/Private-Model-Client/security/advisories/new
+    about: Privately report security issues without exposing sensitive details publicly.
+  - name: Architecture & V1 Plan
+    url: https://github.com/ZaidK07/Private-Model-Client/blob/main/Docs/V1_PLAN.md
+    about: Read the PMC architecture and V1 specification.

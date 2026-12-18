@@ -1,0 +1,51 @@
+name: Bug Report
+description: Report a reproducible bug in PMC (Private Model Client).
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue! For **security vulnerabilities**, please use GitHub Security Advisories instead of a public issue.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start PMC via ./run.sh
+        2. Navigate to ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Backend API / Auth
+        - Chat / SSE Streaming
+        - Agents / Memory / RAG
+        - Tools / Web Extraction / MCP
+        - Frontend UI
+        - Docker / Setup
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: |
+        OS: macOS / Linux
+        Python: 3.11
+        Node: 20
+        Docker: ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or screenshots
+      description: Do not include API keys, passwords, or .env secrets.
