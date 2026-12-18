@@ -1,19 +1,23 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, FileText, MessageSquare, Plus, Trash2, Upload } from "lucide-react";
+import { Bot, FileText, MessageSquare, Plus, Search, Settings2, Trash2, Upload } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
+  AgentIcon,
+  AgentIconPicker,
   Badge,
   Button,
   Card,
   CardBody,
-  CardDescription,
-  CardHeader,
-  CardTitle,
+  CardFooter,
+  Checkbox,
+  ConfirmDialog,
   EmptyState,
+  FileTrigger,
   IconButton,
   Input,
   Modal,
+  PageHeader,
   Select,
   Skeleton,
   Switch,
@@ -33,15 +37,16 @@ import type {
 export function AgentsPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const fileRef = useRef<HTMLInputElement | null>(null);
 
+  const [filterQuery, setFilterQuery] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Agent | null>(null);
   const [kbAgentId, setKbAgentId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Agent | null>(null);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [emoji, setEmoji] = useState("🤖");
+  const [emoji, setEmoji] = useState("bot");
   const [systemPrompt, setSystemPrompt] = useState("");
   const [providerId, setProviderId] = useState("");
   const [modelId, setModelId] = useState("");
@@ -77,7 +82,7 @@ export function AgentsPage() {
     setEditing(null);
     setName("");
     setDescription("");
-    setEmoji("🤖");
+    setEmoji("bot");
     setSystemPrompt("");
     setProviderId("");
     setModelId("");
@@ -93,7 +98,7 @@ export function AgentsPage() {
     setEditing(agent);
     setName(agent.name);
     setDescription(agent.description ?? "");
-    setEmoji(agent.avatar_emoji);
+    setEmoji(agent.avatar_emoji || "bot");
     setSystemPrompt(agent.system_prompt);
     setProviderId(agent.default_provider_id ?? "");
     setModelId(agent.default_model_id ?? "");
@@ -110,7 +115,7 @@ export function AgentsPage() {
       const payload = {
         name,
         description: description || null,
-        avatar_emoji: emoji || "🤖",
+        avatar_emoji: emoji || "bot",
         system_prompt: systemPrompt,
         default_provider_id: providerId || null,
         default_model_id: modelId || null,
@@ -139,6 +144,7 @@ export function AgentsPage() {
     mutationFn: (id: string) => apiFetch(`/agents/${id}`, { method: "DELETE" }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["agents"] });
+      setDeleteTarget(null);
       toast.info("Agent deleted");
     },
   });
@@ -157,8 +163,8 @@ export function AgentsPage() {
     navigate(`/chat/${chat.id}`);
   };
 
-  const uploadKbFile = async (files: FileList | null) => {
-    if (!files || !kbAgentId) return;
+  const uploadKbFiles = async (files: FileList) => {
+    if (!kbAgentId) return;
     for (const file of Array.from(files)) {
       const fd = new FormData();
       fd.append("file", file);
@@ -173,7 +179,6 @@ export function AgentsPage() {
       }
     }
     qc.invalidateQueries({ queryKey: ["knowledge-docs", kbAgentId] });
-    if (fileRef.current) fileRef.current.value = "";
   };
 
   const deleteKbDoc = useMutation({
@@ -181,105 +186,146 @@ export function AgentsPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["knowledge-docs", kbAgentId] }),
   });
 
-  return (
-    <div className="mx-auto max-w-5xl space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-[var(--text-primary)]">Agents Studio</h1>
-          <p className="text-sm text-[var(--text-muted)]">
-            Create specialized AI personas with custom instructions, tool permissions, MCP servers, and Knowledge Bases.
-          </p>
-        </div>
-        <Button leftIcon={<Plus className="h-4 w-4" />} onClick={openCreate}>
-          New Agent
-        </Button>
-      </div>
+  const visibleAgents = agents.filter((a) => {
+    if (!filterQuery.trim()) return true;
+    const q = filterQuery.toLowerCase();
+    return (
+      a.name.toLowerCase().includes(q) || (a.description ?? "").toLowerCase().includes(q)
+    );
+  });
 
-      {isLoading ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
-        </div>
-      ) : agents.length === 0 ? (
-        <EmptyState
-          icon={<Bot className="h-5 w-5" />}
-          title="No custom agents yet"
-          description="Build reusable Agents for coding, deep web research, document analysis, or domain workflows."
-          action={
+  return (
+    <div className="min-h-full bg-[var(--bg-canvas)]">
+      {/* Sample-matched White Sticky Section Header */}
+      <PageHeader
+        title="Agents"
+        subtitle="Specialized AI personas with custom instructions, tool access, MCP servers, and Knowledge Bases."
+        actions={
+          <>
+            <div className="w-60">
+              <Input
+                pill
+                placeholder="Search agents..."
+                leftAdornment={<Search className="h-3.5 w-3.5" />}
+                value={filterQuery}
+                onChange={(e) => setFilterQuery(e.target.value)}
+              />
+            </div>
             <Button leftIcon={<Plus className="h-4 w-4" />} onClick={openCreate}>
-              Create your first Agent
+              Add Agent
             </Button>
-          }
-        />
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {agents.map((a) => (
-            <Card key={a.id}>
-              <CardHeader>
-                <div className="flex items-start gap-3 min-w-0">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-soft)] text-lg">
-                    {a.avatar_emoji}
-                  </span>
-                  <div className="min-w-0">
-                    <CardTitle className="truncate">{a.name}</CardTitle>
-                    <CardDescription className="line-clamp-2">
-                      {a.description || "Custom AI persona"}
-                    </CardDescription>
+          </>
+        }
+      />
+
+      <div className="p-6">
+        {isLoading ? (
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            <Skeleton className="h-48" />
+            <Skeleton className="h-48" />
+            <Skeleton className="h-48" />
+          </div>
+        ) : visibleAgents.length === 0 ? (
+          <EmptyState
+            icon={<Bot className="h-7 w-7" />}
+            title={agents.length === 0 ? "No custom agents yet" : "No matching agents"}
+            description={
+              agents.length === 0
+                ? "Build reusable Agents for coding, deep web research, document analysis, or domain workflows."
+                : "Try adjusting your search filter or create a new agent."
+            }
+            action={
+              agents.length === 0 ? (
+                <Button leftIcon={<Plus className="h-4 w-4" />} onClick={openCreate}>
+                  Add Your First Agent
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {visibleAgents.map((a) => (
+              <Card key={a.id} hoverable className="flex flex-col justify-between">
+                <CardBody className="space-y-3 p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-primary)]">
+                      <AgentIcon name={a.avatar_emoji} className="h-5 w-5" />
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <IconButton
+                        label="Configure agent"
+                        size="sm"
+                        icon={<Settings2 className="h-4 w-4" />}
+                        onClick={() => openEdit(a)}
+                      />
+                      <IconButton
+                        label="Delete agent"
+                        variant="danger"
+                        size="sm"
+                        icon={<Trash2 className="h-4 w-4" />}
+                        onClick={() => setDeleteTarget(a)}
+                      />
+                    </div>
                   </div>
-                </div>
-                <IconButton
-                  label="Delete agent"
-                  variant="danger"
-                  size="sm"
-                  icon={<Trash2 className="h-4 w-4" />}
-                  onClick={() => deleteMutation.mutate(a.id)}
-                />
-              </CardHeader>
-              <CardBody className="space-y-3">
-                <div className="flex flex-wrap gap-1.5">
-                  <Badge tone="brand">
-                    {a.enabled_tools === null ? "All built-in tools" : `${a.enabled_tools.length} tools`}
-                  </Badge>
-                  {a.enabled_mcp_ids.length > 0 && (
-                    <Badge tone="success">{a.enabled_mcp_ids.length} MCP server(s)</Badge>
-                  )}
-                  {a.memory_enabled && <Badge tone="neutral">Living Memory</Badge>}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+
+                  <div>
+                    <h3 className="truncate text-[16px] font-medium text-[var(--text-heading)]">
+                      {a.name}
+                    </h3>
+                    <p className="mt-1 line-clamp-2 text-[13px] text-[var(--text-muted)]">
+                      {a.description || "Custom AI persona configured for targeted workflows."}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    <Badge tone="brand">
+                      {a.enabled_tools === null
+                        ? "All built-in tools"
+                        : `${a.enabled_tools.length} tools`}
+                    </Badge>
+                    {a.enabled_mcp_ids.length > 0 && (
+                      <Badge tone="success">{a.enabled_mcp_ids.length} MCP</Badge>
+                    )}
+                    {a.memory_enabled && <Badge tone="neutral">Living Memory</Badge>}
+                  </div>
+                </CardBody>
+
+                <CardFooter className="flex items-center justify-between gap-2">
                   <Button
                     size="sm"
+                    variant="brand"
                     leftIcon={<MessageSquare className="h-3.5 w-3.5" />}
                     onClick={() => void startChatWithAgent(a)}
                   >
-                    Chat
+                    Start Chat
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => openEdit(a)}>
-                    Configure
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    leftIcon={<FileText className="h-3.5 w-3.5" />}
-                    onClick={() => setKbAgentId(a.id)}
-                  >
-                    Knowledge Base
-                  </Button>
-                </div>
-              </CardBody>
-            </Card>
-          ))}
-        </div>
-      )}
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      leftIcon={<FileText className="h-3.5 w-3.5" />}
+                      onClick={() => setKbAgentId(a.id)}
+                    >
+                      Knowledge
+                    </Button>
+                  </div>
+                </CardFooter>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Agent Create/Edit Modal */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editing ? `Configure ${editing.name}` : "Create Agent"}
+        description="Configure model overrides, custom prompt, built-in tools, and MCP servers."
         maxWidthClass="max-w-2xl"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setModalOpen(false)}>
+            <Button variant="secondary" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
             <Button loading={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
@@ -289,8 +335,8 @@ export function AgentsPage() {
         }
       >
         <div className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-[90px_1fr]">
-            <Input label="Emoji" value={emoji} onChange={(e) => setEmoji(e.target.value)} />
+          <div className="space-y-4">
+            <AgentIconPicker label="Agent Icon" value={emoji} onChange={setEmoji} />
             <Input
               label="Agent Name"
               required
@@ -343,41 +389,34 @@ export function AgentsPage() {
           <Switch
             checked={memoryEnabled}
             onChange={setMemoryEnabled}
+            showStateLabel
             label="Enable Living Markdown Memory & Chat Recall"
           />
 
-          <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
+          <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-3">
             <Switch
               checked={allToolsEnabled}
               onChange={setAllToolsEnabled}
+              showStateLabel
               label="Allow all built-in tools"
             />
             {!allToolsEnabled && (
-              <div className="grid gap-2 sm:grid-cols-2 pt-2">
+              <div className="grid gap-2 sm:grid-cols-2 pt-1">
                 {toolsCatalog.map((t) => {
                   const checked = enabledTools.includes(t.name);
                   return (
-                    <label
+                    <Checkbox
                       key={t.name}
-                      className="flex items-start gap-2 rounded-xl border border-[var(--border-subtle)] p-2.5 text-xs cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) =>
-                          setEnabledTools((prev) =>
-                            e.target.checked ? [...prev, t.name] : prev.filter((x) => x !== t.name)
-                          )
-                        }
-                        className="mt-0.5"
-                      />
-                      <div>
-                        <span className="font-mono font-semibold text-[var(--text-primary)]">
-                          {t.name}
-                        </span>
-                        <p className="text-[11px] text-[var(--text-muted)]">{t.description}</p>
-                      </div>
-                    </label>
+                      card
+                      checked={checked}
+                      onChange={(next) =>
+                        setEnabledTools((prev) =>
+                          next ? [...prev, t.name] : prev.filter((x) => x !== t.name)
+                        )
+                      }
+                      label={<span className="font-mono">{t.name}</span>}
+                      description={t.description}
+                    />
                   );
                 })}
               </div>
@@ -386,27 +425,23 @@ export function AgentsPage() {
 
           {mcpServers.length > 0 && (
             <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
-              <p className="text-xs font-semibold text-[var(--text-secondary)]">
+              <p className="text-xs font-medium text-[var(--text-secondary)]">
                 Attached MCP Servers
               </p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {mcpServers.map((srv) => (
-                  <label
+                  <Checkbox
                     key={srv.id}
-                    className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] p-2.5 text-xs cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={enabledMcpIds.includes(srv.id)}
-                      onChange={(e) =>
-                        setEnabledMcpIds((prev) =>
-                          e.target.checked ? [...prev, srv.id] : prev.filter((x) => x !== srv.id)
-                        )
-                      }
-                    />
-                    <span className="font-medium">{srv.name}</span>
-                    <Badge tone="neutral">{srv.tools.length} tools</Badge>
-                  </label>
+                    card
+                    checked={enabledMcpIds.includes(srv.id)}
+                    onChange={(next) =>
+                      setEnabledMcpIds((prev) =>
+                        next ? [...prev, srv.id] : prev.filter((x) => x !== srv.id)
+                      )
+                    }
+                    label={srv.name}
+                    trailing={<Badge tone="neutral">{srv.tools.length} tools</Badge>}
+                  />
                 ))}
               </div>
             </div>
@@ -422,30 +457,27 @@ export function AgentsPage() {
         description="Upload PDF, DOCX, PPTX, CSV, XLSX, or Markdown files for hybrid RAG retrieval."
       >
         <div className="space-y-4">
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            className="hidden"
-            onChange={(e) => void uploadKbFile(e.target.files)}
-          />
-          <Button
-            leftIcon={<Upload className="h-4 w-4" />}
-            onClick={() => fileRef.current?.click()}
-          >
-            Upload & Index Files
-          </Button>
+          <FileTrigger multiple onFilesSelected={(files) => void uploadKbFiles(files)}>
+            {(openPicker) => (
+              <Button leftIcon={<Upload className="h-4 w-4" />} onClick={openPicker}>
+                Upload & Index Files
+              </Button>
+            )}
+          </FileTrigger>
+
           <div className="space-y-2">
             {kbDocs.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)]">No files indexed for this agent yet.</p>
+              <p className="text-xs text-[var(--text-muted)]">
+                No files indexed for this agent yet.
+              </p>
             ) : (
               kbDocs.map((doc) => (
                 <div
                   key={doc.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] px-3 py-2"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--accent-mint-bg)] px-3.5 py-2.5"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                    <p className="truncate text-xs font-medium text-[var(--text-heading)]">
                       {doc.title}
                     </p>
                     <p className="text-[11px] text-[var(--text-muted)]">
@@ -465,6 +497,18 @@ export function AgentsPage() {
           </div>
         </div>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) deleteMutation.mutate(deleteTarget.id);
+        }}
+        loading={deleteMutation.isPending}
+        title="Delete Agent"
+        description={`Are you sure you want to delete "${deleteTarget?.name ?? ""}"? Its persona configuration will be permanently removed.`}
+        confirmLabel="Delete Agent"
+      />
     </div>
   );
 }

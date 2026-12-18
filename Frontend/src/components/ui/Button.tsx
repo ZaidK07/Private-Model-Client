@@ -1,7 +1,16 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 
-export type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "danger";
+export type ButtonVariant =
+  | "primary"
+  | "brand"
+  | "secondary"
+  | "outline"
+  | "brand-outline"
+  | "ghost"
+  | "danger"
+  | "danger-outline";
+
 export type ButtonSize = "sm" | "md" | "lg";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -15,20 +24,26 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-[var(--brand-primary)] text-white hover:bg-[var(--brand-active)] border border-transparent shadow-[var(--shadow-sm)]",
+    "bg-[var(--accent-green)] text-white hover:bg-[var(--accent-green-dark)] border border-[var(--accent-green)] hover:border-[var(--accent-green-dark)] shadow-[var(--shadow-sm)]",
+  brand:
+    "bg-[var(--brand-primary)] text-white hover:bg-[var(--brand-active)] border border-[var(--brand-primary)] hover:border-[var(--brand-active)] shadow-[var(--shadow-sm)]",
   secondary:
-    "bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border border-[var(--border-subtle)]",
+    "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] border border-[var(--border-input)]",
   outline:
-    "bg-transparent text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)]",
+    "bg-[var(--bg-surface)] text-[var(--accent-green)] hover:bg-[var(--accent-success-soft)] border border-[var(--accent-green)]",
+  "brand-outline":
+    "bg-[var(--bg-surface)] text-[var(--brand-primary)] hover:bg-[var(--brand-soft)] border border-[var(--brand-primary)]",
   ghost:
-    "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] border border-transparent",
+    "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] border border-transparent",
   danger:
     "bg-[var(--accent-danger)] text-white hover:opacity-90 border border-transparent shadow-[var(--shadow-sm)]",
+  "danger-outline":
+    "bg-[var(--bg-surface)] text-[var(--accent-danger)] hover:bg-[var(--accent-danger-soft)] border border-[var(--accent-danger)]",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: "h-8 px-3 text-xs gap-1.5",
-  md: "h-9 px-4 text-sm gap-2",
+  sm: "h-8 px-3.5 text-xs gap-1.5",
+  md: "h-9 px-4 text-[13px] gap-2",
   lg: "h-11 px-5 text-sm gap-2",
 };
 
@@ -49,8 +64,8 @@ export function Button({
     <button
       type={type}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
-        pill ? "rounded-full" : "rounded-lg"
+      className={`inline-flex items-center justify-center font-medium transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-primary)] ${
+        pill ? "rounded-full" : "rounded-md"
       } ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...rest}
     >

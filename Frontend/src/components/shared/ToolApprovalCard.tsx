@@ -35,7 +35,7 @@ export function ToolApprovalCard({
         <div className="flex items-center justify-end gap-2">
           <Button
             size="sm"
-            variant="outline"
+            variant="danger-outline"
             disabled={loading}
             leftIcon={<X className="h-3.5 w-3.5" />}
             onClick={() => onDecision(false)}

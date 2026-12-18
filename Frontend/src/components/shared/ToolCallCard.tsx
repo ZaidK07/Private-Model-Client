@@ -1,11 +1,8 @@
-import { useState } from "react";
-import { CheckCircle2, ChevronDown, ChevronRight, Loader2, ShieldAlert, Wrench, XCircle } from "lucide-react";
-import { Badge } from "@/components/ui";
+import { CheckCircle2, Loader2, ShieldAlert, Wrench, XCircle } from "lucide-react";
+import { Badge, Collapsible } from "@/components/ui";
 import type { ToolCallRecord } from "@/types/api";
 
 export function ToolCallCard({ tool }: { tool: ToolCallRecord }) {
-  const [open, setOpen] = useState(false);
-
   const statusBadge = (() => {
     if (tool.status === "running") {
       return (
@@ -40,41 +37,36 @@ export function ToolCallCard({ tool }: { tool: ToolCallRecord }) {
   })();
 
   return (
-    <div className="my-1.5 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-sm)]">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--bg-subtle)]/50 cursor-pointer"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <Wrench className="h-3.5 w-3.5 text-[var(--brand-primary)] shrink-0" />
-          <span className="font-mono font-semibold text-[var(--text-primary)] truncate">
+    <Collapsible
+      className="my-2"
+      header={
+        <>
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--brand-soft)] text-[var(--brand-primary)]">
+            <Wrench className="h-3.5 w-3.5" />
+          </span>
+          <span className="font-mono font-semibold text-[var(--text-heading)] truncate">
             {tool.name}
           </span>
+        </>
+      }
+      trailing={statusBadge}
+    >
+      <div className="space-y-2.5 text-xs">
+        <div>
+          <p className="mb-1 font-medium text-[var(--text-muted)]">Arguments</p>
+          <pre className="overflow-x-auto rounded-lg bg-[var(--bg-surface)] p-2.5 font-mono text-[11px] border border-[var(--border-subtle)] text-[var(--text-primary)]">
+            {JSON.stringify(tool.args, null, 2)}
+          </pre>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {statusBadge}
-          {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-        </div>
-      </button>
-      {open && (
-        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 p-3 space-y-2 text-xs">
+        {tool.output !== undefined && (
           <div>
-            <p className="mb-1 font-semibold text-[var(--text-muted)]">Arguments</p>
-            <pre className="overflow-x-auto rounded-lg bg-[var(--bg-surface)] p-2 font-mono text-[11px] border border-[var(--border-subtle)]">
-              {JSON.stringify(tool.args, null, 2)}
+            <p className="mb-1 font-medium text-[var(--text-muted)]">Output</p>
+            <pre className="max-h-60 overflow-auto rounded-lg bg-[var(--bg-surface)] p-2.5 font-mono text-[11px] border border-[var(--border-subtle)] text-[var(--text-primary)] whitespace-pre-wrap">
+              {tool.output}
             </pre>
           </div>
-          {tool.output !== undefined && (
-            <div>
-              <p className="mb-1 font-semibold text-[var(--text-muted)]">Output</p>
-              <pre className="max-h-60 overflow-auto rounded-lg bg-[var(--bg-surface)] p-2 font-mono text-[11px] border border-[var(--border-subtle)] whitespace-pre-wrap">
-                {tool.output}
-              </pre>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </Collapsible>
   );
 }

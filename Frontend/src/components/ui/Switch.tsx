@@ -3,13 +3,21 @@ export interface SwitchProps {
   onChange: (checked: boolean) => void;
   label?: string;
   description?: string;
+  showStateLabel?: boolean;
   disabled?: boolean;
 }
 
-export function Switch({ checked, onChange, label, description, disabled = false }: SwitchProps) {
+export function Switch({
+  checked,
+  onChange,
+  label,
+  description,
+  showStateLabel = false,
+  disabled = false,
+}: SwitchProps) {
   return (
     <label
-      className={`inline-flex items-center gap-3 select-none ${
+      className={`inline-flex items-center gap-2.5 select-none ${
         disabled ? "opacity-55 cursor-not-allowed" : "cursor-pointer"
       }`}
     >
@@ -19,19 +27,24 @@ export function Switch({ checked, onChange, label, description, disabled = false
         aria-checked={checked}
         disabled={disabled}
         onClick={() => !disabled && onChange(!checked)}
-        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 ${
-          checked ? "bg-[var(--brand-primary)]" : "bg-[var(--border-strong)]"
+        className={`relative inline-flex h-6 w-12 shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer ${
+          checked ? "bg-[var(--brand-primary)]" : "bg-[#cbd5e1] dark:bg-slate-600"
         }`}
       >
         <span
-          className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow transition-transform duration-200 ${
-            checked ? "translate-x-5.5" : "translate-x-1"
+          className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.18)] transition-transform duration-200 ${
+            checked ? "translate-x-6.5" : "translate-x-1"
           }`}
         />
       </button>
+      {showStateLabel && (
+        <span className="min-w-6 text-[11px] font-semibold uppercase tracking-wide text-[#7b8a9b]">
+          {checked ? "ON" : "OFF"}
+        </span>
+      )}
       {(label || description) && (
         <span className="flex flex-col">
-          {label && <span className="text-sm font-medium text-[var(--text-primary)]">{label}</span>}
+          {label && <span className="text-sm font-normal text-[var(--text-primary)]">{label}</span>}
           {description && <span className="text-xs text-[var(--text-muted)]">{description}</span>}
         </span>
       )}

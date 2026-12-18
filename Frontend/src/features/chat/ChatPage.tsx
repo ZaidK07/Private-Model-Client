@@ -22,7 +22,11 @@ import {
   Avatar,
   Badge,
   Button,
+  Card,
+  CardBody,
+  ConfirmDialog,
   EmptyState,
+  FileTrigger,
   IconButton,
   Input,
   Modal,
@@ -81,8 +85,8 @@ export function ChatPage() {
   const [promptOverrideDraft, setPromptOverrideDraft] = useState("");
   const [editingParentId, setEditingParentId] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [deleteChatTarget, setDeleteChatTarget] = useState<Chat | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const { data: providers = [] } = useQuery({
@@ -118,7 +122,9 @@ export function ChatPage() {
       return;
     }
     if (!selectedProviderId && providers.length > 0) {
-      const def = providers.find((p) => p.is_enabled && p.is_default) ?? providers.find((p) => p.is_enabled);
+      const def =
+        providers.find((p) => p.is_enabled && p.is_default) ??
+        providers.find((p) => p.is_enabled);
       if (def && def.models.length > 0) {
         setSelectedProviderId(def.id);
         setSelectedModelId(def.models[0]);
@@ -138,6 +144,7 @@ export function ChatPage() {
     mutationFn: (id: string) => apiFetch(`/chats/${id}`, { method: "DELETE" }),
     onSuccess: (_data, id) => {
       qc.invalidateQueries({ queryKey: ["chats"] });
+      setDeleteChatTarget(null);
       if (chatId === id) navigate("/chat");
     },
   });
@@ -177,8 +184,7 @@ export function ChatPage() {
     },
   });
 
-  const handleUploadFiles = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
+  const handleUploadFiles = async (fileList: FileList) => {
     setUploading(true);
     try {
       for (const file of Array.from(fileList)) {
@@ -204,7 +210,6 @@ export function ChatPage() {
       toast.error("Upload failed", err instanceof Error ? err.message : undefined);
     } finally {
       setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
@@ -378,16 +383,16 @@ export function ChatPage() {
         {!isUser && <Avatar name={msg.model_id ?? "AI"} size="sm" />}
 
         <div
-          className={`max-w-[82%] space-y-2 ${
+          className={`max-w-[82%] space-y-1.5 ${
             isUser
-              ? "rounded-2xl bg-[var(--brand-primary)] px-4 py-3 text-white shadow-[var(--shadow-sm)]"
+              ? "rounded-2xl rounded-tr-sm bg-[var(--brand-primary)] px-4 py-3 text-white shadow-[var(--shadow-sm)]"
               : "flex-1 min-w-0"
           }`}
         >
           {isUser ? (
             <>
               {msg.attachments.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1.5 mb-1.5">
                   {msg.attachments.map((att) => (
                     <AttachmentChip
                       key={att.file_id}
@@ -401,28 +406,30 @@ export function ChatPage() {
               <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
             </>
           ) : (
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 shadow-[var(--shadow-sm)]">
-              {msg.reasoning_content && <ThinkingBlock content={msg.reasoning_content} />}
-              {msg.tool_calls.map((tc) => (
-                <ToolCallCard key={tc.id} tool={tc} />
-              ))}
-              <MarkdownRenderer content={msg.content} onOpenArtifact={setActiveArtifact} />
-              {msg.artifacts.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {msg.artifacts.map((art) => (
-                    <Button
-                      key={art.id}
-                      size="sm"
-                      variant="outline"
-                      leftIcon={<FileCode2 className="h-3.5 w-3.5" />}
-                      onClick={() => setActiveArtifact(art)}
-                    >
-                      {art.title}
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <Card>
+              <CardBody className="px-4 py-3.5">
+                {msg.reasoning_content && <ThinkingBlock content={msg.reasoning_content} />}
+                {msg.tool_calls.map((tc) => (
+                  <ToolCallCard key={tc.id} tool={tc} />
+                ))}
+                <MarkdownRenderer content={msg.content} onOpenArtifact={setActiveArtifact} />
+                {msg.artifacts.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {msg.artifacts.map((art) => (
+                      <Button
+                        key={art.id}
+                        size="sm"
+                        variant="secondary"
+                        leftIcon={<FileCode2 className="h-3.5 w-3.5 text-[var(--brand-primary)]" />}
+                        onClick={() => setActiveArtifact(art)}
+                      >
+                        {art.title}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </CardBody>
+            </Card>
           )}
 
           {/* Message Footer Controls & Branch Switcher */}
@@ -432,36 +439,36 @@ export function ChatPage() {
             }`}
           >
             {hasBranches && (
-              <div className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5">
-                <button
-                  type="button"
+              <div className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-0.5 shadow-[var(--shadow-sm)]">
+                <IconButton
+                  label="Previous branch"
+                  size="sm"
                   disabled={sibIndex <= 0}
                   onClick={() => branchMutation.mutate(msg.sibling_ids[sibIndex - 1])}
-                  className="disabled:opacity-30 cursor-pointer"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                </button>
-                <span className="px-1 font-medium">
+                  icon={<ChevronLeft className="h-3.5 w-3.5" />}
+                  className="!h-5 !w-5"
+                />
+                <span className="px-1.5 font-medium tabular-nums">
                   {sibIndex + 1} / {msg.sibling_ids.length}
                 </span>
-                <button
-                  type="button"
+                <IconButton
+                  label="Next branch"
+                  size="sm"
                   disabled={sibIndex >= msg.sibling_ids.length - 1}
                   onClick={() => branchMutation.mutate(msg.sibling_ids[sibIndex + 1])}
-                  className="disabled:opacity-30 cursor-pointer"
-                >
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
+                  icon={<ChevronRight className="h-3.5 w-3.5" />}
+                  className="!h-5 !w-5"
+                />
               </div>
             )}
 
-            <div className="flex items-center gap-1 opacity-75 group-hover:opacity-100">
+            <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
               <IconButton
                 label="Copy message"
                 size="sm"
                 icon={
                   copiedMsgId === msg.id ? (
-                    <Check className="h-3.5 w-3.5 text-[var(--accent-success)]" />
+                    <Check className="h-3.5 w-3.5 text-[var(--accent-green)]" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" />
                   )
@@ -472,9 +479,9 @@ export function ChatPage() {
                   setTimeout(() => setCopiedMsgId(null), 1500);
                 }}
               />
-              {isUser ? (
+              {isUser && (
                 <IconButton
-                  label="Edit and branch from here"
+                  label="Edit and branch"
                   size="sm"
                   icon={<Edit3 className="h-3.5 w-3.5" />}
                   onClick={() => {
@@ -482,21 +489,21 @@ export function ChatPage() {
                     setEditingParentId(msg.parent_id);
                   }}
                 />
-              ) : (
-                chatId && (
-                  <IconButton
-                    label="Regenerate response (new branch)"
-                    size="sm"
-                    icon={<RotateCcw className="h-3.5 w-3.5" />}
-                    onClick={() =>
-                      runStream({ targetChatId: chatId, regenerateFromMessageId: msg.id })
-                    }
-                  />
-                )
               )}
-              {!isUser && msg.output_tokens > 0 && (
-                <span className="ml-1 text-[10px]">
-                  {msg.input_tokens} in / {msg.output_tokens} out · {msg.latency_ms}ms
+              {!isUser && chatId && (
+                <IconButton
+                  label="Regenerate response"
+                  size="sm"
+                  disabled={isStreaming}
+                  icon={<RotateCcw className="h-3.5 w-3.5" />}
+                  onClick={() =>
+                    void runStream({ targetChatId: chatId, regenerateFromMessageId: msg.id })
+                  }
+                />
+              )}
+              {msg.output_tokens > 0 && (
+                <span className="ml-1 text-[10px] text-[var(--text-placeholder)] tabular-nums">
+                  {msg.input_tokens}+{msg.output_tokens} tok · {msg.latency_ms}ms
                 </span>
               )}
             </div>
@@ -508,11 +515,49 @@ export function ChatPage() {
     );
   };
 
+  const pinnedChats = chats.filter((c) => c.is_pinned);
+  const recentChats = chats.filter((c) => !c.is_pinned);
+
+  const renderChatRow = (c: Chat) => {
+    const active = c.id === chatId;
+    return (
+      <div
+        key={c.id}
+        onClick={() => navigate(`/chat/${c.id}`)}
+        className={`group flex items-center justify-between gap-2 px-3 py-2 text-[12.5px] cursor-pointer transition-colors border-l-[3px] ${
+          active
+            ? "border-l-[var(--brand-active)] bg-[rgba(10,110,189,0.06)] font-medium text-[var(--brand-active)]"
+            : "border-l-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-heading)]"
+        }`}
+      >
+        <span className="truncate flex-1">{c.title}</span>
+        <div
+          className="hidden group-hover:flex items-center gap-0.5 shrink-0"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <IconButton
+            label={c.is_pinned ? "Unpin" : "Pin"}
+            size="sm"
+            icon={<Pin className="h-3 w-3" />}
+            onClick={() => pinChatMutation.mutate({ id: c.id, is_pinned: !c.is_pinned })}
+          />
+          <IconButton
+            label="Delete chat"
+            size="sm"
+            variant="danger"
+            icon={<Trash2 className="h-3 w-3" />}
+            onClick={() => setDeleteChatTarget(c)}
+          />
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="flex h-full w-full overflow-hidden">
-      {/* Chat History Sidebar */}
-      <aside className="hidden md:flex w-72 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]/70">
-        <div className="p-3 space-y-2.5 border-b border-[var(--border-subtle)]">
+      {/* Inner Conversation List matching sample .inner-sidebar */}
+      <aside className="hidden md:flex w-[264px] shrink-0 flex-col border-r border-[var(--border-inner)] bg-[var(--bg-surface)]">
+        <div className="p-3.5 space-y-2.5 border-b border-[var(--border-subtle)]">
           <Button
             className="w-full"
             leftIcon={<MessageSquarePlus className="h-4 w-4" />}
@@ -524,71 +569,55 @@ export function ChatPage() {
             New Chat
           </Button>
           <Input
-            placeholder="Search chats..."
+            pill
+            placeholder="Search conversations..."
             leftAdornment={<Search className="h-3.5 w-3.5" />}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
 
-        <div className="flex-1 overflow-y-auto p-2 space-y-1">
+        <div className="flex-1 overflow-y-auto py-2">
           {chatsLoading ? (
-            <div className="space-y-2 p-2">
-              <Skeleton className="h-10" />
-              <Skeleton className="h-10" />
-              <Skeleton className="h-10" />
+            <div className="space-y-2 p-3">
+              <Skeleton className="h-9" />
+              <Skeleton className="h-9" />
+              <Skeleton className="h-9" />
             </div>
           ) : chats.length === 0 ? (
-            <p className="p-4 text-center text-xs text-[var(--text-muted)]">
+            <p className="p-6 text-center text-xs text-[var(--text-muted)]">
               No conversations yet.
             </p>
           ) : (
-            chats.map((c) => {
-              const active = c.id === chatId;
-              return (
-                <div
-                  key={c.id}
-                  onClick={() => navigate(`/chat/${c.id}`)}
-                  className={`group flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs cursor-pointer transition-colors ${
-                    active
-                      ? "bg-[var(--brand-soft)] text-[var(--brand-primary)] font-semibold"
-                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-                  }`}
-                >
-                  <span className="truncate flex-1">
-                    {c.is_pinned ? "📌 " : ""}
-                    {c.title}
-                  </span>
-                  <div
-                    className="hidden group-hover:flex items-center gap-0.5 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <IconButton
-                      label={c.is_pinned ? "Unpin" : "Pin"}
-                      size="sm"
-                      icon={<Pin className="h-3 w-3" />}
-                      onClick={() => pinChatMutation.mutate({ id: c.id, is_pinned: !c.is_pinned })}
-                    />
-                    <IconButton
-                      label="Delete chat"
-                      size="sm"
-                      variant="danger"
-                      icon={<Trash2 className="h-3 w-3" />}
-                      onClick={() => deleteChatMutation.mutate(c.id)}
-                    />
-                  </div>
+            <div className="space-y-3">
+              {pinnedChats.length > 0 && (
+                <div>
+                  <p className="px-3.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-placeholder)]">
+                    Pinned
+                  </p>
+                  {pinnedChats.map(renderChatRow)}
                 </div>
-              );
-            })
+              )}
+              {recentChats.length > 0 && (
+                <div>
+                  {pinnedChats.length > 0 && (
+                    <p className="px-3.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-placeholder)]">
+                      Recent
+                    </p>
+                  )}
+                  {recentChats.map(renderChatRow)}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </aside>
 
       {/* Main Conversation Column */}
-      <div className="flex flex-1 min-w-0 flex-col h-full">
-        {/* Top Bar */}
-        <header className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5">
-          <div className="flex items-center gap-3 min-w-0">
+      <div className="flex flex-1 min-w-0 flex-col h-full bg-[var(--bg-canvas)]">
+        {/* Sample .section-header Top Bar */}
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-header)] bg-[var(--bg-surface)] px-5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <ModelSelector
               providers={providers}
               providerId={selectedProviderId}
@@ -601,11 +630,12 @@ export function ChatPage() {
             {agents.length > 0 && (
               <div className="min-w-44">
                 <Select
+                  pill
                   options={[
                     { value: "", label: "Default Assistant" },
                     ...agents.map((a) => ({
                       value: a.id,
-                      label: `${a.avatar_emoji} ${a.name}`,
+                      label: a.name,
                     })),
                   ]}
                   value={selectedAgentId}
@@ -619,7 +649,7 @@ export function ChatPage() {
           </div>
           {chatId && (
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
               onClick={() => setPromptModalOpen(true)}
@@ -630,7 +660,7 @@ export function ChatPage() {
         </header>
 
         {/* Message Stream */}
-        <div className="flex-1 overflow-y-auto px-4 py-6">
+        <div className="flex-1 overflow-y-auto px-5 py-6">
           <div className="mx-auto max-w-3xl space-y-5">
             {chatId && detailLoading ? (
               <div className="space-y-4">
@@ -639,9 +669,9 @@ export function ChatPage() {
               </div>
             ) : !chatId || (chatDetail?.messages.length ?? 0) === 0 ? (
               <EmptyState
-                icon={<MessageSquarePlus className="h-5 w-5" />}
+                icon={<MessageSquarePlus className="h-7 w-7" />}
                 title="Start a private conversation"
-                description="Your messages, attachments, and provider keys stay isolated to your account. Attach images, audio, PDFs, DOCX, PPTX, or spreadsheets."
+                description="Your messages, attachments, memory citations, and provider keys stay isolated to your account. Attach images, audio, PDFs, DOCX, PPTX, or spreadsheets."
               />
             ) : (
               chatDetail?.messages.map(renderMessage)
@@ -650,31 +680,37 @@ export function ChatPage() {
             {isStreaming && (
               <div className="flex gap-3 justify-start">
                 <Avatar name={selectedModelId || "AI"} size="sm" />
-                <div className="flex-1 min-w-0 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 shadow-[var(--shadow-sm)]">
-                  {streamingThinking && <ThinkingBlock content={streamingThinking} streaming />}
-                  {streamingTools.map((tc) => (
-                    <ToolCallCard key={tc.id} tool={tc} />
-                  ))}
-                  {streamingText ? (
-                    <MarkdownRenderer content={streamingText} onOpenArtifact={setActiveArtifact} />
-                  ) : (
-                    <Skeleton className="h-5 w-40" />
-                  )}
-                  {streamingArtifacts.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {streamingArtifacts.map((art) => (
-                        <Button
-                          key={art.id}
-                          size="sm"
-                          variant="outline"
-                          leftIcon={<FileCode2 className="h-3.5 w-3.5" />}
-                          onClick={() => setActiveArtifact(art)}
-                        >
-                          {art.title}
-                        </Button>
+                <div className="flex-1 min-w-0">
+                  <Card>
+                    <CardBody className="px-4 py-3.5">
+                      {streamingThinking && <ThinkingBlock content={streamingThinking} streaming />}
+                      {streamingTools.map((tc) => (
+                        <ToolCallCard key={tc.id} tool={tc} />
                       ))}
-                    </div>
-                  )}
+                      {streamingText ? (
+                        <MarkdownRenderer content={streamingText} onOpenArtifact={setActiveArtifact} />
+                      ) : (
+                        <Skeleton className="h-5 w-44" />
+                      )}
+                      {streamingArtifacts.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          {streamingArtifacts.map((art) => (
+                            <Button
+                              key={art.id}
+                              size="sm"
+                              variant="secondary"
+                              leftIcon={
+                                <FileCode2 className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
+                              }
+                              onClick={() => setActiveArtifact(art)}
+                            >
+                              {art.title}
+                            </Button>
+                          ))}
+                        </div>
+                      )}
+                    </CardBody>
+                  </Card>
                 </div>
               </div>
             )}
@@ -689,11 +725,11 @@ export function ChatPage() {
           </div>
         </div>
 
-        {/* Multimodal Composer */}
-        <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-          <div className="mx-auto max-w-3xl space-y-2">
+        {/* Multimodal Composer Dock */}
+        <footer className="border-t border-[var(--border-header)] bg-[var(--bg-surface)] px-5 py-3.5">
+          <div className="mx-auto max-w-3xl space-y-2.5">
             {editingParentId !== null && (
-              <div className="flex items-center justify-between rounded-xl bg-[var(--brand-soft)] px-3 py-1.5 text-xs text-[var(--brand-primary)]">
+              <div className="flex items-center justify-between rounded-lg bg-[var(--brand-soft)] px-3 py-1.5 text-xs text-[var(--brand-primary)]">
                 <span>Editing message — sending will create a new conversation branch.</span>
                 <Button size="sm" variant="ghost" onClick={() => setEditingParentId(null)}>
                   Cancel branch
@@ -716,21 +752,22 @@ export function ChatPage() {
               </div>
             )}
 
-            <div className="flex items-end gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
+            <div className="flex items-end gap-2.5">
+              <FileTrigger
                 multiple
-                className="hidden"
-                onChange={(e) => void handleUploadFiles(e.target.files)}
-              />
-              <IconButton
-                label="Attach files, images, or audio"
-                variant="secondary"
                 disabled={uploading || isStreaming}
-                icon={<Paperclip className="h-4 w-4" />}
-                onClick={() => fileInputRef.current?.click()}
-              />
+                onFilesSelected={(files) => void handleUploadFiles(files)}
+              >
+                {(openPicker) => (
+                  <IconButton
+                    label="Attach files, images, or audio"
+                    variant="secondary"
+                    disabled={uploading || isStreaming}
+                    icon={<Paperclip className="h-4 w-4" />}
+                    onClick={openPicker}
+                  />
+                )}
+              </FileTrigger>
               <div className="flex-1">
                 <Textarea
                   rows={2}
@@ -771,7 +808,7 @@ export function ChatPage() {
         description="Applies only to this conversation on top of your global instructions."
         footer={
           <>
-            <Button variant="ghost" onClick={() => setPromptModalOpen(false)}>
+            <Button variant="secondary" onClick={() => setPromptModalOpen(false)}>
               Cancel
             </Button>
             <Button
@@ -790,6 +827,18 @@ export function ChatPage() {
           onChange={(e) => setPromptOverrideDraft(e.target.value)}
         />
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteChatTarget)}
+        onClose={() => setDeleteChatTarget(null)}
+        onConfirm={() => {
+          if (deleteChatTarget) deleteChatMutation.mutate(deleteChatTarget.id);
+        }}
+        loading={deleteChatMutation.isPending}
+        title="Delete Conversation"
+        description={`Delete "${deleteChatTarget?.title ?? "this conversation"}" and all of its messages? This action cannot be undone.`}
+        confirmLabel="Delete Chat"
+      />
     </div>
   );
 }

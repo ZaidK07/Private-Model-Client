@@ -5,6 +5,7 @@ import { ToastContainer } from "@/components/ui";
 import { AgentsPage } from "@/features/agents/AgentsPage";
 import { LoginPage, RegisterPage } from "@/features/auth/AuthPages";
 import { ChatPage } from "@/features/chat/ChatPage";
+import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { MemoryPage } from "@/features/memory/MemoryPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { UsagePage } from "@/features/usage/UsagePage";
@@ -29,6 +30,16 @@ export function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <AppShell>
+                  <DashboardPage />
+                </AppShell>
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/chat"
             element={
@@ -89,7 +100,7 @@ export function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="*" element={<Navigate to="/chat" replace />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </BrowserRouter>
       <ToastContainer />

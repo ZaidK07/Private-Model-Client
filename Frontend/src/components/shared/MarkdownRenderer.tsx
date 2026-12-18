@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { Anchor, Table, TableCell, TableHead, TableHeaderCell } from "@/components/ui";
 import { Check, Copy, Maximize2 } from "lucide-react";
 import { IconButton } from "@/components/ui";
 import { MermaidViewer } from "@/components/shared/MermaidViewer";
@@ -101,37 +102,23 @@ export function MarkdownRenderer({
             );
           },
           a(props) {
-            return (
-              <a
-                {...props}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[var(--brand-primary)] underline underline-offset-2"
-              />
-            );
+            return <Anchor {...props} />;
           },
           table(props) {
             return (
-              <div className="my-2 overflow-x-auto rounded-xl border border-[var(--border-subtle)]">
-                <table className="w-full border-collapse text-xs" {...props} />
+              <div className="my-2 rounded-xl border border-[var(--border-subtle)] overflow-hidden">
+                <Table className="text-xs" {...props} />
               </div>
             );
           },
+          thead(props) {
+            return <TableHead {...props} />;
+          },
           th(props) {
-            return (
-              <th
-                className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-left font-semibold"
-                {...props}
-              />
-            );
+            return <TableHeaderCell className="px-3 py-2" {...props} />;
           },
           td(props) {
-            return (
-              <td
-                className="border-b border-[var(--border-subtle)] px-3 py-1.5"
-                {...props}
-              />
-            );
+            return <TableCell className="px-3 py-1.5" {...props} />;
           },
         }}
       >

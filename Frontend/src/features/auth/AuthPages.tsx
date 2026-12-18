@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Lock, Mail, User } from "lucide-react";
-import { Alert, Button, Card, CardBody, Input } from "@/components/ui";
+import { Eye, EyeOff, Lock, Mail, User } from "lucide-react";
+import { Alert, Button, Card, CardBody, IconButton, Input } from "@/components/ui";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
 import type { AuthTokenResponse } from "@/types/api";
@@ -13,22 +13,32 @@ function AuthShell({
 }: {
   title: string;
   subtitle: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[var(--bg-canvas)] p-4">
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--brand-primary)] text-white text-lg font-bold shadow-[var(--shadow-md)]">
-            P
-          </div>
-          <h1 className="text-xl font-bold text-[var(--text-primary)]">{title}</h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]">{subtitle}</p>
+    <div className="min-h-screen flex flex-col justify-between bg-[var(--bg-canvas)] px-4 py-10">
+      <div className="flex-1 flex items-center justify-center">
+        <div className="w-full max-w-[440px]">
+          <Card className="shadow-[var(--shadow-md)]">
+            <CardBody className="p-8 space-y-6">
+              <div className="flex flex-col items-center text-center">
+                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--brand-primary)] text-white text-xl font-bold shadow-[var(--shadow-sm)]">
+                  P
+                </div>
+                <h1 className="text-[26px] font-medium tracking-tight text-[var(--text-heading)]">
+                  {title}
+                </h1>
+                <p className="mt-1.5 text-[13px] text-[var(--text-muted)]">{subtitle}</p>
+              </div>
+              {children}
+            </CardBody>
+          </Card>
         </div>
-        <Card>
-          <CardBody className="p-6">{children}</CardBody>
-        </Card>
       </div>
+
+      <p className="mt-6 text-center text-xs text-[var(--text-muted)]">
+        PMC Workspace · Encrypted BYOK keys &amp; per-account isolated sessions
+      </p>
     </div>
   );
 }
@@ -38,6 +48,7 @@ export function LoginPage() {
   const setSession = useAuthStore((s) => s.setSession);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -52,7 +63,7 @@ export function LoginPage() {
         body: JSON.stringify({ email, password }),
       });
       setSession(resp);
-      navigate("/chat");
+      navigate("/dashboard");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to sign in.");
     } finally {
@@ -61,11 +72,14 @@ export function LoginPage() {
   };
 
   return (
-    <AuthShell title="Sign in to PMC" subtitle="Private, tenant-isolated AI workspace">
+    <AuthShell
+      title="Let's Get Started"
+      subtitle="Sign in to access your private models, agents, and memory."
+    >
       <form onSubmit={onSubmit} className="space-y-4">
         {error && <Alert tone="danger">{error}</Alert>}
         <Input
-          label="Email"
+          label="Email Address"
           type="email"
           required
           placeholder="you@company.com"
@@ -75,19 +89,30 @@ export function LoginPage() {
         />
         <Input
           label="Password"
-          type="password"
+          type={showPassword ? "text" : "password"}
           required
-          placeholder="••••••••••••"
+          placeholder="Password"
           leftAdornment={<Lock className="h-4 w-4" />}
+          rightAdornment={
+            <IconButton
+              label={showPassword ? "Hide password" : "Show password"}
+              size="sm"
+              icon={showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              onClick={() => setShowPassword((v) => !v)}
+            />
+          }
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <Button type="submit" className="w-full" size="lg" loading={loading}>
-          Sign in
+        <Button type="submit" className="w-full !mt-5" size="lg" loading={loading}>
+          Log In
         </Button>
-        <p className="text-center text-xs text-[var(--text-muted)]">
-          New to this PMC instance?{" "}
-          <Link to="/register" className="font-semibold text-[var(--brand-primary)] hover:underline">
+        <p className="pt-2 text-center text-xs text-[var(--text-muted)]">
+          New to this workspace?{" "}
+          <Link
+            to="/register"
+            className="font-medium text-[var(--brand-primary)] hover:text-[var(--brand-active)] hover:underline"
+          >
             Create an account
           </Link>
         </p>
@@ -102,6 +127,7 @@ export function RegisterPage() {
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -125,11 +151,14 @@ export function RegisterPage() {
   };
 
   return (
-    <AuthShell title="Create your PMC account" subtitle="Your API keys & chats stay strictly isolated">
+    <AuthShell
+      title="Create Account"
+      subtitle="Set up your isolated personal workspace in seconds."
+    >
       <form onSubmit={onSubmit} className="space-y-4">
         {error && <Alert tone="danger">{error}</Alert>}
         <Input
-          label="Display name"
+          label="Full Name"
           required
           placeholder="Alex Rivera"
           leftAdornment={<User className="h-4 w-4" />}
@@ -137,7 +166,7 @@ export function RegisterPage() {
           onChange={(e) => setDisplayName(e.target.value)}
         />
         <Input
-          label="Email"
+          label="Email Address"
           type="email"
           required
           placeholder="you@company.com"
@@ -147,21 +176,32 @@ export function RegisterPage() {
         />
         <Input
           label="Password"
-          type="password"
+          type={showPassword ? "text" : "password"}
           required
           minLength={8}
-          hint="Minimum 8 characters, stored hashed with Argon2id"
+          hint="Minimum 8 characters, secured with Argon2id"
           leftAdornment={<Lock className="h-4 w-4" />}
+          rightAdornment={
+            <IconButton
+              label={showPassword ? "Hide password" : "Show password"}
+              size="sm"
+              icon={showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              onClick={() => setShowPassword((v) => !v)}
+            />
+          }
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <Button type="submit" className="w-full" size="lg" loading={loading}>
-          Create account
+        <Button type="submit" className="w-full !mt-5" size="lg" loading={loading}>
+          Get Started
         </Button>
-        <p className="text-center text-xs text-[var(--text-muted)]">
+        <p className="pt-2 text-center text-xs text-[var(--text-muted)]">
           Already have an account?{" "}
-          <Link to="/login" className="font-semibold text-[var(--brand-primary)] hover:underline">
-            Sign in
+          <Link
+            to="/login"
+            className="font-medium text-[var(--brand-primary)] hover:text-[var(--brand-active)] hover:underline"
+          >
+            Log In
           </Link>
         </p>
       </form>

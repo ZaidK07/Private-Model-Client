@@ -9,14 +9,19 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: "bg-[var(--brand-primary)] text-white hover:bg-[var(--brand-active)]",
+  primary: "bg-[var(--accent-green)] text-white hover:bg-[var(--accent-green-dark)]",
+  brand: "bg-[var(--brand-primary)] text-white hover:bg-[var(--brand-active)]",
   secondary:
-    "bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border border-[var(--border-subtle)]",
+    "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] border border-[var(--border-input)]",
   outline:
-    "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)]",
+    "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] border border-[var(--border-strong)]",
+  "brand-outline":
+    "bg-[var(--bg-surface)] text-[var(--brand-primary)] hover:bg-[var(--brand-soft)] border border-[var(--brand-primary)]",
   ghost:
-    "bg-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]",
+    "bg-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
   danger: "bg-[var(--accent-danger-soft)] text-[var(--accent-danger)] hover:opacity-85",
+  "danger-outline":
+    "bg-[var(--bg-surface)] text-[var(--accent-danger)] hover:bg-[var(--accent-danger-soft)] border border-[var(--accent-danger)]",
 };
 
 const SIZE_CLASSES = {

@@ -10,8 +10,11 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  EmptyState,
   Input,
+  PageHeader,
   Skeleton,
+  SummaryCard,
   Tabs,
   Textarea,
   toast,
@@ -67,42 +70,36 @@ export function MemoryPage() {
     setRagHits(hits);
   };
 
-  // Extract clickable [chat:<uuid> ...] citations
   const citations = Array.from(draft.matchAll(CHAT_CITATION_RE)).map((m) => ({
     chatId: m[1],
     label: m[0],
   }));
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-[var(--text-primary)]">Memory & Knowledge</h1>
-          <p className="text-sm text-[var(--text-muted)]">
-            Living Markdown memory distilled across conversations with chat citations, plus pgvector Knowledge search.
-          </p>
-        </div>
-        <Tabs
-          active={tab}
-          onChange={setTab}
-          items={[
-            { id: "memory", label: "Living Memory", icon: <Brain className="h-3.5 w-3.5" /> },
-            { id: "knowledge", label: "Knowledge Index", icon: <BookOpen className="h-3.5 w-3.5" /> },
-          ]}
-        />
-      </div>
-
-      {tab === "memory" ? (
-        <Card>
-          <CardHeader>
-            <div>
-              <CardTitle>Primary Account Memory (Markdown)</CardTitle>
-              <CardDescription>
-                {memory ? `Version ${memory.version} · Updated ${new Date(memory.updated_at).toLocaleString()}` : "Loading..."}
-              </CardDescription>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => setPreviewMode((v) => !v)}>
+    <div className="min-h-full bg-[var(--bg-canvas)]">
+      {/* Sample .inner-top-bar Header with Inline Underline Tabs */}
+      <PageHeader
+        title="Memory & Knowledge"
+        tabs={
+          <Tabs
+            variant="underline"
+            active={tab}
+            onChange={setTab}
+            items={[
+              { id: "memory", label: "Living Memory", icon: <Brain className="h-3.5 w-3.5" /> },
+              {
+                id: "knowledge",
+                label: "Knowledge Index",
+                badge: docs.length,
+                icon: <BookOpen className="h-3.5 w-3.5" />,
+              },
+            ]}
+          />
+        }
+        actions={
+          tab === "memory" ? (
+            <>
+              <Button variant="secondary" size="sm" onClick={() => setPreviewMode((v) => !v)}>
                 {previewMode ? "Edit Markdown" : "Preview"}
               </Button>
               <Button
@@ -113,82 +110,129 @@ export function MemoryPage() {
               >
                 Save Memory
               </Button>
-            </div>
-          </CardHeader>
-          <CardBody className="space-y-4">
-            {isLoading ? (
-              <Skeleton className="h-72" />
-            ) : previewMode ? (
-              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
-                <MarkdownRenderer content={draft} />
-              </div>
-            ) : (
-              <Textarea rows={16} value={draft} onChange={(e) => setDraft(e.target.value)} />
-            )}
+            </>
+          ) : undefined
+        }
+      />
 
-            {citations.length > 0 && (
-              <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
-                <p className="text-xs font-semibold text-[var(--text-secondary)]">
-                  Referenced Conversations
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {citations.map((c, idx) => (
-                    <Button
-                      key={`${c.chatId}-${idx}`}
-                      size="sm"
-                      variant="secondary"
-                      rightIcon={<ExternalLink className="h-3 w-3" />}
-                      onClick={() => navigate(`/chat/${c.chatId}`)}
-                    >
-                      {c.label}
-                    </Button>
-                  ))}
+      <div className="p-6">
+        {tab === "memory" ? (
+          <div className="grid gap-5 lg:grid-cols-[1fr_300px] items-start">
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>Primary Account Memory (Markdown)</CardTitle>
+                  <CardDescription>
+                    Automatically updated across conversations with clickable [chat:uuid] citations.
+                  </CardDescription>
                 </div>
-              </div>
-            )}
-          </CardBody>
-        </Card>
-      ) : (
-        <div className="space-y-4">
+              </CardHeader>
+              <CardBody>
+                {isLoading ? (
+                  <Skeleton className="h-80" />
+                ) : previewMode ? (
+                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 p-5">
+                    <MarkdownRenderer content={draft} />
+                  </div>
+                ) : (
+                  <Textarea rows={18} value={draft} onChange={(e) => setDraft(e.target.value)} />
+                )}
+              </CardBody>
+            </Card>
+
+            <div className="space-y-4">
+              <SummaryCard
+                highlightLabel="Memory Version"
+                highlightValue={memory ? `v${memory.version}` : "—"}
+                details={[
+                  { label: "Citations", value: citations.length },
+                  { label: "Characters", value: draft.length.toLocaleString() },
+                  {
+                    label: "Last Updated",
+                    value: memory ? new Date(memory.updated_at).toLocaleDateString() : "—",
+                  },
+                ]}
+              />
+
+              {citations.length > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Referenced Conversations</CardTitle>
+                  </CardHeader>
+                  <CardBody className="space-y-2">
+                    {citations.map((c, idx) => (
+                      <Button
+                        key={`${c.chatId}-${idx}`}
+                        size="sm"
+                        variant="secondary"
+                        className="w-full justify-between"
+                        rightIcon={<ExternalLink className="h-3 w-3" />}
+                        onClick={() => navigate(`/chat/${c.chatId}`)}
+                      >
+                        <span className="truncate">{c.label}</span>
+                      </Button>
+                    ))}
+                  </CardBody>
+                </Card>
+              )}
+            </div>
+          </div>
+        ) : (
           <Card>
             <CardHeader>
               <div>
                 <CardTitle>Hybrid Knowledge Search (pgvector + FTS)</CardTitle>
                 <CardDescription>
-                  Test retrieval across all indexed Knowledge Base documents ({docs.length} docs).
+                  Test Reciprocal Rank Fusion retrieval across {docs.length} indexed documents.
                 </CardDescription>
               </div>
             </CardHeader>
             <CardBody className="space-y-4">
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Query your indexed knowledge..."
-                  leftAdornment={<Search className="h-4 w-4" />}
-                  value={ragQuery}
-                  onChange={(e) => setRagQuery(e.target.value)}
-                />
-                <Button onClick={() => void searchKnowledge()}>Search</Button>
-              </div>
-              {ragHits.map((hit) => (
-                <div
-                  key={hit.chunk_id}
-                  className="rounded-xl border border-[var(--border-subtle)] p-3 space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[var(--text-primary)]">
-                      {hit.document_title} (chunk #{hit.chunk_index})
-                    </span>
-                    <Badge tone="brand">RRF {hit.score}</Badge>
-                  </div>
-                  <p className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap">
-                    {hit.content}
-                  </p>
+              <div className="flex flex-wrap gap-2">
+                <div className="flex-1 min-w-60">
+                  <Input
+                    pill
+                    placeholder="Query your indexed knowledge..."
+                    leftAdornment={<Search className="h-4 w-4" />}
+                    value={ragQuery}
+                    onChange={(e) => setRagQuery(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && void searchKnowledge()}
+                  />
                 </div>
-              ))}
+                <Button variant="brand" onClick={() => void searchKnowledge()}>
+                  Search Index
+                </Button>
+              </div>
+
+              {ragHits.length === 0 ? (
+                <EmptyState
+                  icon={<BookOpen className="h-7 w-7" />}
+                  title="Search your indexed Knowledge Bases"
+                  description="Upload PDF, DOCX, PPTX, CSV, XLSX, or Markdown files in Agents Studio, then query them here."
+                />
+              ) : (
+                <div className="space-y-3">
+                  {ragHits.map((hit) => (
+                    <Card key={hit.chunk_id} hoverable>
+                      <CardBody className="space-y-1.5 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium text-[var(--text-heading)]">
+                            {hit.document_title} (chunk #{hit.chunk_index})
+                          </span>
+                          <Badge tone="brand">RRF {hit.score}</Badge>
+                        </div>
+                        <p className="text-xs text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed">
+                          {hit.content}
+                        </p>
+                      </CardBody>
+                    </Card>
+                  ))}
+                </div>
+              )}
             </CardBody>
           </Card>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

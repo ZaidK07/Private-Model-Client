@@ -36,6 +36,7 @@ export function ModelSelector({
   return (
     <div className="min-w-56 max-w-80">
       <Select
+        pill
         options={options}
         value={currentVal}
         onChange={(e) => {
