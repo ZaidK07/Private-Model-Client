@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
@@ -13,6 +14,7 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
+  Telescope,
   Trash2,
   UserCog,
   X,
@@ -48,6 +50,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { useUiStore, type ChatWidthMode } from "@/stores/uiStore";
 import type {
   Account,
+  DeepResearchSettings,
   McpServerConfig,
   ProviderConfig,
   ProviderType,
@@ -55,7 +58,7 @@ import type {
   ToolSettings,
 } from "@/types/api";
 
-type SettingsTab = "providers" | "tools" | "mcp" | "profile" | "security";
+type SettingsTab = "providers" | "tools" | "deep_research" | "mcp" | "profile" | "security";
 
 const PROVIDER_OPTIONS: { value: ProviderType; label: string }[] = [
   { value: "openai", label: "OpenAI" },
@@ -81,7 +84,14 @@ const EXTRACTOR_OPTIONS = [
 ];
 
 export function SettingsPage() {
-  const [tab, setTab] = useState<SettingsTab>("providers");
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get("tab");
+  const validTabs: SettingsTab[] = ["providers", "tools", "deep_research", "mcp", "profile", "security"];
+  const [tab, setTab] = useState<SettingsTab>(
+    initialTab && validTabs.includes(initialTab as SettingsTab)
+      ? (initialTab as SettingsTab)
+      : "providers"
+  );
 
   const { data: providers = [] } = useQuery({
     queryKey: ["providers"],
@@ -114,6 +124,11 @@ export function SettingsPage() {
               icon: <Globe className="h-4 w-4" />,
             },
             {
+              id: "deep_research",
+              label: "Deep Research",
+              icon: <Telescope className="h-4 w-4" />,
+            },
+            {
               id: "mcp",
               label: "MCP Servers",
               badge: mcpServers.length,
@@ -140,6 +155,7 @@ export function SettingsPage() {
     >
       {tab === "providers" && <ProvidersSection />}
       {tab === "tools" && <ToolsSettingsSection />}
+      {tab === "deep_research" && <DeepResearchSettingsSection />}
       {tab === "mcp" && <McpServersSection />}
       {tab === "profile" && <ProfileSection />}
       {tab === "security" && <SecuritySection />}
@@ -1510,6 +1526,252 @@ function McpServersSection() {
         description={`Remove "${deleteMcpTarget?.name ?? ""}" and unlink its tools from your agents?`}
         confirmLabel="Remove Server"
       />
+    </div>
+  );
+}
+
+function DeepResearchSettingsSection() {
+  const qc = useQueryClient();
+  const { data: settings, isLoading } = useQuery({
+    queryKey: ["deep-research-settings"],
+    queryFn: () => apiFetch<DeepResearchSettings>("/deep-research/settings"),
+  });
+  const { data: providers = [] } = useQuery({
+    queryKey: ["providers"],
+    queryFn: () => apiFetch<ProviderConfig[]>("/providers"),
+  });
+
+  const [readerProviderId, setReaderProviderId] = useState<string | null>(null);
+  const [readerModelId, setReaderModelId] = useState<string | null>(null);
+  const [writerProviderId, setWriterProviderId] = useState<string | null>(null);
+  const [writerModelId, setWriterModelId] = useState<string | null>(null);
+  const [maxGapRounds, setMaxGapRounds] = useState<number | null>(null);
+  const [maxSourcesPerRound, setMaxSourcesPerRound] = useState<number | null>(null);
+  const [maxTotalSources, setMaxTotalSources] = useState<number | null>(null);
+  const [maxItemRetries, setMaxItemRetries] = useState<number | null>(null);
+  const [fetchConcurrency, setFetchConcurrency] = useState<number | null>(null);
+  const [maxPageChars, setMaxPageChars] = useState<number | null>(null);
+
+  const enabledProviders = providers.filter((p) => p.is_enabled);
+  const providerChoices = [
+    { value: "", label: "Select provider..." },
+    ...enabledProviders.map((p) => ({ value: p.id, label: `${p.label} (${p.provider_type})` })),
+  ];
+
+  const activeReaderPid = readerProviderId ?? settings?.reader_provider_id ?? "";
+  const activeWriterPid = writerProviderId ?? settings?.writer_provider_id ?? "";
+  const activeReaderModel = readerModelId ?? settings?.reader_model_id ?? "";
+  const activeWriterModel = writerModelId ?? settings?.writer_model_id ?? "";
+
+  const readerModels = (() => {
+    const p = providers.find((item) => item.id === activeReaderPid);
+    return p ? getProviderEnabledModels(p) : [];
+  })();
+  const writerModels = (() => {
+    const p = providers.find((item) => item.id === activeWriterPid);
+    return p ? getProviderEnabledModels(p) : [];
+  })();
+
+  const saveMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<DeepResearchSettings>("/deep-research/settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          reader_provider_id: activeReaderPid || null,
+          reader_model_id: activeReaderModel.trim() || null,
+          writer_provider_id: activeWriterPid || null,
+          writer_model_id: activeWriterModel.trim() || null,
+          max_gap_rounds: maxGapRounds ?? settings?.max_gap_rounds ?? 2,
+          max_sources_per_round: maxSourcesPerRound ?? settings?.max_sources_per_round ?? 8,
+          max_total_sources: maxTotalSources ?? settings?.max_total_sources ?? 24,
+          max_item_retries: maxItemRetries ?? settings?.max_item_retries ?? 3,
+          fetch_concurrency: fetchConcurrency ?? settings?.fetch_concurrency ?? 3,
+          max_page_chars: maxPageChars ?? settings?.max_page_chars ?? 18000,
+        }),
+      }),
+    onSuccess: (updated) => {
+      qc.setQueryData(["deep-research-settings"], updated);
+      toast.success("Deep Research settings saved.");
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  return (
+    <div>
+      <PageHeader
+        title="Deep Research Models & Caps"
+        subtitle="Use a fast/cheap Reader model to gather and filter web pages, and a stronger Planner/Writer model for blueprints, gap checks, and final reports."
+        actions={
+          <Button
+            disabled={isLoading || !settings}
+            loading={saveMutation.isPending}
+            onClick={() => saveMutation.mutate()}
+          >
+            Save Changes
+          </Button>
+        }
+      />
+
+      <div className="p-6">
+        {isLoading || !settings ? (
+          <Skeleton className="h-80" />
+        ) : (
+          <div className="space-y-5">
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <CardTitle>Role-Split Model Selection</CardTitle>
+                    <CardDescription>
+                      Models can come from different providers. Each new job snapshots these selections so changing settings never affects running jobs.
+                    </CardDescription>
+                  </div>
+                  <Badge tone={settings.is_configured ? "success" : "warning"}>
+                    {settings.is_configured ? "Configured" : "Setup Required"}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardBody className="space-y-6">
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
+                  <div className="mb-3 flex items-center gap-2">
+                    <Cpu className="h-4 w-4 text-[var(--accent)]" />
+                    <span className="text-sm font-semibold text-[var(--text-heading)]">
+                      Reader Model (Stage 1 &amp; 2 — Collect &amp; Filter)
+                    </span>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <Select
+                      label="Reader Provider"
+                      options={providerChoices}
+                      value={activeReaderPid}
+                      onChange={(e) => {
+                        setReaderProviderId(e.target.value);
+                        setReaderModelId("");
+                      }}
+                    />
+                    {readerModels.length > 0 ? (
+                      <Select
+                        label="Reader Model"
+                        options={[
+                          { value: "", label: "Select model..." },
+                          ...readerModels.map((m) => ({ value: m, label: m })),
+                        ]}
+                        value={activeReaderModel}
+                        onChange={(e) => setReaderModelId(e.target.value)}
+                      />
+                    ) : (
+                      <Input
+                        label="Reader Model ID"
+                        placeholder="e.g. gemini-2.5-flash or gpt-4o-mini"
+                        value={activeReaderModel}
+                        onChange={(e) => setReaderModelId(e.target.value)}
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
+                  <div className="mb-3 flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-[var(--accent)]" />
+                    <span className="text-sm font-semibold text-[var(--text-heading)]">
+                      Planner + Writer Model (Blueprint, Gap Check &amp; Final Report)
+                    </span>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <Select
+                      label="Planner + Writer Provider"
+                      options={providerChoices}
+                      value={activeWriterPid}
+                      onChange={(e) => {
+                        setWriterProviderId(e.target.value);
+                        setWriterModelId("");
+                      }}
+                    />
+                    {writerModels.length > 0 ? (
+                      <Select
+                        label="Planner + Writer Model"
+                        options={[
+                          { value: "", label: "Select model..." },
+                          ...writerModels.map((m) => ({ value: m, label: m })),
+                        ]}
+                        value={activeWriterModel}
+                        onChange={(e) => setWriterModelId(e.target.value)}
+                      />
+                    ) : (
+                      <Input
+                        label="Planner + Writer Model ID"
+                        placeholder="e.g. claude-sonnet-4-20250514 or gemini-2.5-pro"
+                        value={activeWriterModel}
+                        onChange={(e) => setWriterModelId(e.target.value)}
+                      />
+                    )}
+                  </div>
+                </div>
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Pipeline Guardrails &amp; Limits</CardTitle>
+                <CardDescription>
+                  Hard caps prevent runaway Writer → Reader loops and control BYOK token cost.
+                </CardDescription>
+              </CardHeader>
+              <CardBody className="grid gap-4 md:grid-cols-3">
+                <Input
+                  label="Max Gap-Fill Rounds (0–5)"
+                  type="number"
+                  min={0}
+                  max={5}
+                  value={String(maxGapRounds ?? settings.max_gap_rounds)}
+                  onChange={(e) => setMaxGapRounds(Number(e.target.value))}
+                />
+                <Input
+                  label="Max Sources / Round (2–20)"
+                  type="number"
+                  min={2}
+                  max={20}
+                  value={String(maxSourcesPerRound ?? settings.max_sources_per_round)}
+                  onChange={(e) => setMaxSourcesPerRound(Number(e.target.value))}
+                />
+                <Input
+                  label="Max Total Sources / Job (4–80)"
+                  type="number"
+                  min={4}
+                  max={80}
+                  value={String(maxTotalSources ?? settings.max_total_sources)}
+                  onChange={(e) => setMaxTotalSources(Number(e.target.value))}
+                />
+                <Input
+                  label="Max Item Retries (1–5)"
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={String(maxItemRetries ?? settings.max_item_retries)}
+                  onChange={(e) => setMaxItemRetries(Number(e.target.value))}
+                />
+                <Input
+                  label="Fetch Concurrency (1–8)"
+                  type="number"
+                  min={1}
+                  max={8}
+                  value={String(fetchConcurrency ?? settings.fetch_concurrency)}
+                  onChange={(e) => setFetchConcurrency(Number(e.target.value))}
+                />
+                <Input
+                  label="Max Page Chars (4k–60k)"
+                  type="number"
+                  min={4000}
+                  max={60000}
+                  step={1000}
+                  value={String(maxPageChars ?? settings.max_page_chars)}
+                  onChange={(e) => setMaxPageChars(Number(e.target.value))}
+                />
+              </CardBody>
+            </Card>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

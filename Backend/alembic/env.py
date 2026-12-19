@@ -13,6 +13,12 @@ from app.config import get_settings
 from app.modules.accounts.models import Account, RefreshSession  # noqa: F401
 from app.modules.agents.models import Agent  # noqa: F401
 from app.modules.chats.models import Chat, Message, ToolApproval  # noqa: F401
+from app.modules.deep_research.models import (  # noqa: F401
+    DeepResearchSettings,
+    ResearchJob,
+    ResearchLog,
+    ResearchSource,
+)
 from app.modules.files.models import StoredFile  # noqa: F401
 from app.modules.knowledge.models import KnowledgeChunk, KnowledgeDocument  # noqa: F401
 from app.modules.mcp.models import McpServerConfig  # noqa: F401

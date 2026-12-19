@@ -248,3 +248,187 @@ export interface UsageEvent {
   estimated_cost_usd: string;
   created_at: string;
 }
+
+export type ResearchJobStatus =
+  | "planning"
+  | "awaiting_approval"
+  | "collecting"
+  | "gap_checking"
+  | "writing"
+  | "completed"
+  | "errored"
+  | "cancelled";
+
+export type ResearchLogLevel = "info" | "warning" | "error";
+export type ResearchLogCategory =
+  | "planning"
+  | "search"
+  | "fetch"
+  | "filter"
+  | "gap_check"
+  | "write"
+  | "llm"
+  | "retry"
+  | "error"
+  | "system";
+
+export interface DeepResearchSettings {
+  reader_provider_id: string | null;
+  reader_model_id: string | null;
+  writer_provider_id: string | null;
+  writer_model_id: string | null;
+  max_gap_rounds: number;
+  max_sources_per_round: number;
+  max_total_sources: number;
+  max_item_retries: number;
+  fetch_concurrency: number;
+  max_page_chars: number;
+  is_configured: boolean;
+}
+
+export interface BlueprintSection {
+  id: string;
+  heading: string;
+  description: string;
+  key_questions: string[];
+}
+
+export interface ResearchBlueprint {
+  title: string;
+  objective: string;
+  sections: BlueprintSection[];
+  initial_queries: string[];
+  notes: string;
+}
+
+export interface ResearchSourceCounts {
+  total: number;
+  pending: number;
+  fetched: number;
+  filtered: number;
+  skipped: number;
+  failed: number;
+}
+
+export interface ResearchNote {
+  claim: string;
+  quote: string;
+  date: string;
+  section_hint: string;
+  relevance: number;
+}
+
+export interface ResearchSource {
+  id: string;
+  job_id: string;
+  citation_code: string;
+  url: string;
+  title: string;
+  domain: string;
+  query: string;
+  snippet: string;
+  gap_round: number;
+  status: string;
+  attempts: number;
+  error_message: string | null;
+  content_chars: number;
+  relevance_score: number;
+  extracted_notes_json: ResearchNote[];
+  created_at: string;
+}
+
+export interface ResearchLog {
+  id: string;
+  job_id: string | null;
+  level: ResearchLogLevel;
+  category: ResearchLogCategory;
+  message: string;
+  duration_ms: number | null;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  model_id: string | null;
+  details_json: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface CitationAudit {
+  total_sources: number;
+  cited_codes: string[];
+  invalid_codes: string[];
+  uncited_codes: string[];
+}
+
+export interface ResearchJobSummary {
+  id: string;
+  title: string;
+  prompt: string;
+  status: ResearchJobStatus;
+  checkpoint_stage: string;
+  error_message: string | null;
+  cancel_requested: boolean;
+  reader_provider_type: string;
+  reader_model_id: string;
+  writer_provider_type: string;
+  writer_model_id: string;
+  gap_round: number;
+  max_gap_rounds: number;
+  max_total_sources: number;
+  report_summary: string | null;
+  reader_input_tokens: number;
+  reader_output_tokens: number;
+  writer_input_tokens: number;
+  writer_output_tokens: number;
+  estimated_cost_usd: string;
+  source_counts: ResearchSourceCounts;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ResearchJobDetail extends ResearchJobSummary {
+  blueprint_json: ResearchBlueprint | null;
+  pending_queries_json: string[];
+  report_markdown: string | null;
+  citation_audit_json: CitationAudit | null;
+  max_sources_per_round: number;
+  max_item_retries: number;
+  fetch_concurrency: number;
+  max_page_chars: number;
+  sources: ResearchSource[];
+}
+
+export interface ResearchReportSummary {
+  id: string;
+  title: string;
+  prompt: string;
+  report_summary: string | null;
+  reader_model_id: string;
+  writer_model_id: string;
+  gap_round: number;
+  max_gap_rounds: number;
+  source_count: number;
+  cited_count: number;
+  reader_input_tokens: number;
+  reader_output_tokens: number;
+  writer_input_tokens: number;
+  writer_output_tokens: number;
+  estimated_cost_usd: string;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export interface ResearchReportDetail extends ResearchReportSummary {
+  report_markdown: string;
+  blueprint_json: ResearchBlueprint | null;
+  citation_audit_json: CitationAudit | null;
+  sources: ResearchSource[];
+  log_counts: Record<string, number>;
+}
+
+export interface ResearchLogsPage {
+  items: ResearchLog[];
+  total: number;
+  limit: number;
+  offset: number;
+}

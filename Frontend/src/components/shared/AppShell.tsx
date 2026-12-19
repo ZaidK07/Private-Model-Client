@@ -4,14 +4,17 @@ import {
   BarChart3,
   Bot,
   Brain,
+  FileText,
   LayoutDashboard,
   LogOut,
   MessageSquare,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  ScrollText,
   Settings,
   Sun,
+  Telescope,
 } from "lucide-react";
 import { Avatar, BrandLogo, Button, ConfirmDialog } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
@@ -26,6 +29,14 @@ const NAV_GROUPS = [
       { to: "/chat", label: "Conversations", icon: MessageSquare },
       { to: "/agents", label: "Agents Studio", icon: Bot },
       { to: "/memory", label: "Memory & RAG", icon: Brain },
+    ],
+  },
+  {
+    heading: "Deep Research",
+    items: [
+      { to: "/research", label: "Research Jobs", icon: Telescope },
+      { to: "/research/reports", label: "Reports", icon: FileText },
+      { to: "/research/logs", label: "Logs", icon: ScrollText },
     ],
   },
   {
@@ -129,6 +140,7 @@ export function AppShell({
                     <NavLink
                       key={item.to}
                       to={item.to}
+                      end={item.to === "/research"}
                       title={!sidebarOpen ? item.label : undefined}
                       className={({ isActive }) =>
                         `group relative flex items-center text-[13.5px] transition-colors ${

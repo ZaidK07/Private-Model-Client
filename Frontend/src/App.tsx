@@ -7,6 +7,10 @@ import { AgentsPage } from "@/features/agents/AgentsPage";
 import { LoginPage, RegisterPage } from "@/features/auth/AuthPages";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
+import { ResearchJobsPage } from "@/features/deep-research/ResearchJobsPage";
+import { ResearchLogsPage } from "@/features/deep-research/ResearchLogsPage";
+import { ResearchReportsPage } from "@/features/deep-research/ResearchReportsPage";
+import { ResearchReportViewerPage } from "@/features/deep-research/ResearchReportViewerPage";
 import { MemoryPage } from "@/features/memory/MemoryPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { UsagePage } from "@/features/usage/UsagePage";
@@ -112,6 +116,56 @@ export function App() {
               <ProtectedRoute>
                 <AppShell>
                   <MemoryPage />
+                </AppShell>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/research"
+            element={
+              <ProtectedRoute>
+                <AppShell>
+                  <ResearchJobsPage />
+                </AppShell>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/research/reports"
+            element={
+              <ProtectedRoute>
+                <AppShell>
+                  <ResearchReportsPage />
+                </AppShell>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/research/reports/:jobId"
+            element={
+              <ProtectedRoute>
+                <AppShell>
+                  <ResearchReportViewerPage />
+                </AppShell>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/research/logs"
+            element={
+              <ProtectedRoute>
+                <AppShell>
+                  <ResearchLogsPage />
+                </AppShell>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/research/:jobId"
+            element={
+              <ProtectedRoute>
+                <AppShell>
+                  <ResearchJobsPage />
                 </AppShell>
               </ProtectedRoute>
             }

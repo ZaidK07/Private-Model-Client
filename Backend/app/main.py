@@ -13,6 +13,8 @@ from app.modules.accounts.router import router as accounts_router
 from app.modules.agents.router import router as agents_router
 from app.modules.auth.router import router as auth_router
 from app.modules.chats.router import router as chats_router
+from app.modules.deep_research.pipeline import recover_stuck_jobs
+from app.modules.deep_research.router import router as deep_research_router
 from app.modules.files.router import router as files_router
 from app.modules.knowledge.router import router as knowledge_router
 from app.modules.mcp.router import router as mcp_router
@@ -42,6 +44,10 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     if settings.app_env != "test":
         try:
             await s3_storage.ensure_bucket_exists()
+        except Exception:
+            pass
+        try:
+            await recover_stuck_jobs()
         except Exception:
             pass
     yield
@@ -76,6 +82,7 @@ def create_app() -> FastAPI:
     app.include_router(files_router, prefix=settings.api_v1_prefix)
     app.include_router(usage_router, prefix=settings.api_v1_prefix)
     app.include_router(chats_router, prefix=settings.api_v1_prefix)
+    app.include_router(deep_research_router, prefix=settings.api_v1_prefix)
     app.include_router(agents_router, prefix=settings.api_v1_prefix)
     app.include_router(memory_router, prefix=settings.api_v1_prefix)
     app.include_router(knowledge_router, prefix=settings.api_v1_prefix)
