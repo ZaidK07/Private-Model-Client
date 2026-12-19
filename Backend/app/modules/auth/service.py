@@ -70,7 +70,7 @@ async def register_account(
             select(func.count(Account.id)).execution_options(include_all_tenants=True)
         )
         if (count_res.scalar() or 0) > 0:
-            raise ForbiddenError("Self-registration is disabled on this instance.")
+            raise ForbiddenError("Self-registration is disabled. Please contact admin for account.")
 
     normalized_email = payload.email.strip().lower()
     existing = await db.execute(

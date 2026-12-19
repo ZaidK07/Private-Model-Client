@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
   BarChart3,
@@ -13,7 +13,7 @@ import {
   Settings,
   Sun,
 } from "lucide-react";
-import { Avatar, BrandLogo, Button } from "@/components/ui";
+import { Avatar, BrandLogo, Button, ConfirmDialog } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
 import { useAuthStore } from "@/stores/authStore";
 import { useUiStore } from "@/stores/uiStore";
@@ -47,8 +47,11 @@ export function AppShell({
   const { account, refreshToken, clearSession } = useAuthStore();
   const { theme, toggleTheme, sidebarOpen, setSidebarOpen } = useUiStore();
   const navigate = useNavigate();
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const handleLogout = async () => {
+    setLoggingOut(true);
     try {
       if (refreshToken) {
         await apiFetch("/auth/logout", {
@@ -59,6 +62,8 @@ export function AppShell({
     } catch {
       // ignore logout network errors
     } finally {
+      setLoggingOut(false);
+      setLogoutOpen(false);
       clearSession();
       navigate("/login");
     }
@@ -195,7 +200,7 @@ export function AppShell({
                 pill
                 aria-label="Sign out"
                 title="Sign out"
-                onClick={handleLogout}
+                onClick={() => setLogoutOpen(true)}
                 className="!h-7 !w-7 !p-0 !text-[var(--brand-nav-text)] hover:!bg-white/15 hover:!text-white"
               >
                 <LogOut className="h-3.5 w-3.5" />
@@ -210,6 +215,17 @@ export function AppShell({
       <main className="flex-1 min-w-0 h-full overflow-y-auto bg-[var(--bg-canvas)]">
         {children}
       </main>
+
+      <ConfirmDialog
+        open={logoutOpen}
+        onClose={() => setLogoutOpen(false)}
+        onConfirm={() => void handleLogout()}
+        title="Sign out?"
+        description="Are you sure you want to sign out of your account on this device? You'll need to log in again to access your chats, memory, and settings."
+        confirmLabel="Sign Out"
+        tone="warning"
+        loading={loggingOut}
+      />
     </div>
   );
 }

@@ -59,6 +59,29 @@ import type {
   ToolCallRecord,
 } from "@/types/api";
 
+const STREAM_ERROR_TITLES: Record<string, string> = {
+  rate_limit: "Rate limit reached",
+  quota_exceeded: "Usage quota reached",
+  high_demand: "Model experiencing high demand",
+  provider_unavailable: "Provider unavailable",
+  context_limit: "Context limit exceeded",
+  payload_too_large: "Request too large",
+  invalid_api_key: "Invalid API key",
+  permission_denied: "Access denied",
+  model_not_found: "Model unavailable",
+  safety_blocked: "Response blocked",
+  timeout: "Request timed out",
+  connection_error: "Connection failed",
+  tool_state_error: "Tool state interrupted",
+};
+
+function getStreamErrorTitle(code: unknown): string {
+  if (typeof code === "string" && STREAM_ERROR_TITLES[code]) {
+    return STREAM_ERROR_TITLES[code];
+  }
+  return "Request failed";
+}
+
 export function ChatPage() {
   const { chatId } = useParams<{ chatId?: string }>();
   const navigate = useNavigate();
@@ -83,6 +106,7 @@ export function ChatPage() {
   const [streamingText, setStreamingText] = useState("");
   const [streamingTools, setStreamingTools] = useState<ToolCallRecord[]>([]);
   const [streamingArtifacts, setStreamingArtifacts] = useState<ArtifactRecord[]>([]);
+  const [streamingRetryNote, setStreamingRetryNote] = useState<string | null>(null);
   const [pendingUserMessage, setPendingUserMessage] = useState<{
     id: string;
     serverId?: string;
@@ -91,6 +115,69 @@ export function ChatPage() {
   } | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const titleTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      titleTimersRef.current.forEach((id) => window.clearTimeout(id));
+      titleTimersRef.current = [];
+    };
+  }, []);
+
+  const upsertMessageInCache = (targetChatId: string, msg: ChatMessage) => {
+    qc.setQueryData<ChatDetail>(["chat", targetChatId], (prev) => {
+      if (!prev) return prev;
+      const existingIdx = prev.messages.findIndex((m) => m.id === msg.id);
+      if (existingIdx !== -1) {
+        const next = prev.messages.slice();
+        next[existingIdx] = msg;
+        return {
+          ...prev,
+          chat: { ...prev.chat, active_leaf_id: msg.id },
+          messages: next,
+        };
+      }
+      let base = prev.messages;
+      if (msg.parent_id) {
+        const parentIdx = base.findIndex((m) => m.id === msg.parent_id);
+        if (parentIdx !== -1 && parentIdx < base.length - 1) {
+          base = base.slice(0, parentIdx + 1);
+        }
+      } else if (base.length > 0 && msg.role === "user") {
+        base = [];
+      }
+      return {
+        ...prev,
+        chat: { ...prev.chat, active_leaf_id: msg.id },
+        messages: [...base, msg],
+      };
+    });
+  };
+
+  const scheduleTitleRefresh = (targetChatId: string) => {
+    titleTimersRef.current.forEach((id) => window.clearTimeout(id));
+    titleTimersRef.current = [];
+    for (const delay of [1600, 4000]) {
+      const timerId = window.setTimeout(() => {
+        const cached = qc.getQueryData<ChatDetail>(["chat", targetChatId]);
+        if (cached && cached.chat.title !== "New Chat") return;
+        void apiFetch<Chat[]>("/chats")
+          .then((list) => {
+            qc.setQueryData<Chat[]>(["chats", ""], list);
+            const updated = list.find((c) => c.id === targetChatId);
+            if (updated && updated.title !== "New Chat") {
+              qc.setQueryData<ChatDetail>(["chat", targetChatId], (prev) =>
+                prev ? { ...prev, chat: updated } : prev
+              );
+            }
+          })
+          .catch(() => {
+            // Silent background sync; sidebar refreshes on next query anyway.
+          });
+      }, delay);
+      titleTimersRef.current.push(timerId);
+    }
+  };
 
   const [activeArtifact, setActiveArtifact] = useState<ArtifactRecord | null>(null);
   const [promptModalOpen, setPromptModalOpen] = useState(false);
@@ -182,9 +269,14 @@ export function ChatPage() {
 
   useEffect(() => {
     if (!showScrollDown) {
-      bottomRef.current?.scrollIntoView({ behavior: isStreaming ? "auto" : "smooth" });
+      const el = scrollerRef.current;
+      if (isStreaming && el) {
+        el.scrollTop = el.scrollHeight;
+      } else {
+        bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+      }
     }
-  }, [chatDetail?.messages.length, pendingUserMessage, streamingText, streamingThinking, isStreaming, showScrollDown]);
+  }, [chatDetail?.messages.length, pendingUserMessage, streamingText, streamingThinking, streamingTools.length, isStreaming, showScrollDown]);
 
   const deleteChatMutation = useMutation({
     mutationFn: (id: string) => apiFetch(`/chats/${id}`, { method: "DELETE" }),
@@ -308,11 +400,24 @@ export function ChatPage() {
     setStreamingText("");
     setStreamingTools([]);
     setStreamingArtifacts([]);
+    setStreamingRetryNote(null);
     setPendingApproval(null);
 
     const controller = new AbortController();
     abortRef.current = controller;
     let handledFailure = false;
+    let completedViaEvent = false;
+    let pausedForApproval = false;
+
+    const finishStreamUi = () => {
+      setIsStreaming(false);
+      setPendingUserMessage(null);
+      setStreamingThinking("");
+      setStreamingText("");
+      setStreamingTools([]);
+      setStreamingArtifacts([]);
+      setStreamingRetryNote(null);
+    };
 
     const handleFailureRecovery = () => {
       if (handledFailure) return;
@@ -344,13 +449,28 @@ export function ChatPage() {
           agent_id: selectedAgentId || undefined,
         },
         (evt) => {
-          if (evt.event === "run_started" && evt.data.user_message_id) {
-            const uid = String(evt.data.user_message_id);
-            setPendingUserMessage((p) => (p ? { ...p, serverId: uid } : p));
+          if (evt.event === "run_started") {
+            const serverUserMsg = evt.data.user_message as ChatMessage | undefined;
+            if (serverUserMsg?.id) {
+              upsertMessageInCache(opts.targetChatId, serverUserMsg);
+              setPendingUserMessage(null);
+            } else if (evt.data.user_message_id) {
+              const uid = String(evt.data.user_message_id);
+              setPendingUserMessage((p) => (p ? { ...p, serverId: uid } : p));
+            }
           } else if (evt.event === "thinking_delta") {
+            setStreamingRetryNote(null);
             setStreamingThinking((p) => p + String(evt.data.delta ?? ""));
           } else if (evt.event === "text_delta") {
+            setStreamingRetryNote(null);
             setStreamingText((p) => p + String(evt.data.delta ?? ""));
+          } else if (evt.event === "retry_notice") {
+            const msg = String(
+              evt.data.message ??
+                "Model is experiencing high demand — automatically resent your request."
+            );
+            setStreamingRetryNote(msg);
+            toast.info("Automatically retried", msg);
           } else if (evt.event === "tool_call_started") {
             setStreamingTools((p) => [
               ...p,
@@ -380,9 +500,26 @@ export function ChatPage() {
             setStreamingArtifacts((p) => [...p, art]);
             setActiveArtifact(art);
           } else if (evt.event === "approval_required") {
+            pausedForApproval = true;
             setPendingApproval(evt.data as unknown as PendingApproval);
+          } else if (evt.event === "run_completed") {
+            completedViaEvent = true;
+            const savedMsg = evt.data.message as ChatMessage | undefined;
+            if (savedMsg?.id) {
+              upsertMessageInCache(opts.targetChatId, savedMsg);
+            } else {
+              void qc.invalidateQueries({ queryKey: ["chat", opts.targetChatId] });
+            }
+            // Unlock UI the exact instant the backend finishes committing.
+            finishStreamUi();
+            if (evt.data.title_pending) {
+              scheduleTitleRefresh(opts.targetChatId);
+            }
           } else if (evt.event === "error") {
-            toast.error("Model stream error", String(evt.data.detail ?? "Unknown error"));
+            toast.error(
+              getStreamErrorTitle(evt.data.code),
+              String(evt.data.detail ?? "The model couldn't complete this request.")
+            );
             handleFailureRecovery();
           }
         },
@@ -395,47 +532,103 @@ export function ChatPage() {
       }
     } finally {
       abortRef.current = null;
-      await qc.invalidateQueries({ queryKey: ["chat", opts.targetChatId] });
-      qc.invalidateQueries({ queryKey: ["chats"] });
-      setIsStreaming(false);
-      setPendingUserMessage(null);
-      setStreamingThinking("");
-      setStreamingText("");
-      setStreamingTools([]);
-      setStreamingArtifacts([]);
+      if (!completedViaEvent) {
+        finishStreamUi();
+        if (!pausedForApproval) {
+          void qc.invalidateQueries({ queryKey: ["chat", opts.targetChatId] });
+        }
+      }
     }
   };
 
   const handleApprovalDecision = async (approved: boolean) => {
     if (!chatId || !pendingApproval) return;
+    const targetChatId = chatId;
     const approvalId = pendingApproval.approval_id;
+    let completedViaEvent = false;
     setPendingApproval(null);
     setIsStreaming(true);
     try {
       await streamSsePost(
-        `/chats/${chatId}/approvals/${approvalId}`,
+        `/chats/${targetChatId}/approvals/${approvalId}`,
         { approved },
         (evt) => {
           if (evt.event === "run_started" && evt.data.user_message_id) {
             const uid = String(evt.data.user_message_id);
             setPendingUserMessage((p) => (p ? { ...p, serverId: uid } : p));
           } else if (evt.event === "thinking_delta") {
+            setStreamingRetryNote(null);
             setStreamingThinking((p) => p + String(evt.data.delta ?? ""));
           } else if (evt.event === "text_delta") {
+            setStreamingRetryNote(null);
             setStreamingText((p) => p + String(evt.data.delta ?? ""));
+          } else if (evt.event === "retry_notice") {
+            const msg = String(
+              evt.data.message ??
+                "Model is experiencing high demand — automatically resent your request."
+            );
+            setStreamingRetryNote(msg);
+            toast.info("Automatically retried", msg);
+          } else if (evt.event === "tool_call_started") {
+            setStreamingTools((p) => [
+              ...p,
+              {
+                id: String(evt.data.id ?? crypto.randomUUID()),
+                name: String(evt.data.name ?? "tool"),
+                args: (evt.data.args as Record<string, unknown>) ?? {},
+                status: "running",
+              },
+            ]);
+          } else if (evt.event === "tool_call_result") {
+            const id = String(evt.data.id ?? "");
+            setStreamingTools((p) =>
+              p.map((t) =>
+                t.id === id
+                  ? {
+                      ...t,
+                      status: (evt.data.status as ToolCallRecord["status"]) ?? "completed",
+                      output: String(evt.data.output ?? ""),
+                      duration_ms: Number(evt.data.duration_ms ?? 0),
+                    }
+                  : t
+              )
+            );
           } else if (evt.event === "artifact_created") {
             const art = evt.data as unknown as ArtifactRecord;
+            setStreamingArtifacts((p) => [...p, art]);
             setActiveArtifact(art);
+          } else if (evt.event === "run_completed") {
+            completedViaEvent = true;
+            const savedMsg = evt.data.message as ChatMessage | undefined;
+            if (savedMsg?.id) {
+              upsertMessageInCache(targetChatId, savedMsg);
+            } else {
+              void qc.invalidateQueries({ queryKey: ["chat", targetChatId] });
+            }
+            setIsStreaming(false);
+            setStreamingThinking("");
+            setStreamingText("");
+            setStreamingTools([]);
+            setStreamingArtifacts([]);
+            setStreamingRetryNote(null);
           } else if (evt.event === "error") {
-            toast.error("Approval resume failed", String(evt.data.detail ?? "Error"));
+            toast.error(
+              getStreamErrorTitle(evt.data.code),
+              String(evt.data.detail ?? "The model couldn't complete this request.")
+            );
           }
         }
       );
     } finally {
-      setIsStreaming(false);
-      setStreamingThinking("");
-      setStreamingText("");
-      qc.invalidateQueries({ queryKey: ["chat", chatId] });
+      if (!completedViaEvent) {
+        setIsStreaming(false);
+        setStreamingThinking("");
+        setStreamingText("");
+        setStreamingTools([]);
+        setStreamingArtifacts([]);
+        setStreamingRetryNote(null);
+        void qc.invalidateQueries({ queryKey: ["chat", targetChatId] });
+      }
     }
   };
 
@@ -470,6 +663,10 @@ export function ChatPage() {
             agent_id: selectedAgentId || null,
           }),
         });
+        qc.setQueryData<ChatDetail>(["chat", created.id], { chat: created, messages: [] });
+        qc.setQueryData<Chat[]>(["chats", ""], (prev) =>
+          prev ? [created, ...prev.filter((c) => c.id !== created.id)] : [created]
+        );
         targetChatId = created.id;
         navigate(`/chat/${created.id}`);
       }
@@ -965,11 +1162,13 @@ export function ChatPage() {
                     ) : (
                       <ThinkingIndicator
                         label={
-                          streamingTools.some((t) => t.status === "running")
-                            ? "Running tools"
-                            : streamingTools.length > 0
-                              ? "Writing response"
-                              : "Thinking"
+                          streamingRetryNote
+                            ? "Model busy — retrying automatically"
+                            : streamingTools.some((t) => t.status === "running")
+                              ? "Running tools"
+                              : streamingTools.length > 0
+                                ? "Writing response"
+                                : "Thinking"
                         }
                         showLines={
                           !streamingThinking &&

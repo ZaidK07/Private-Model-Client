@@ -146,6 +146,11 @@ async def test_stream_turn_emits_sse_with_mock_llm() -> None:
         await conn.run_sync(Base.metadata.create_all)
     sf = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
 
+    import asyncio
+    import json
+
+    title_gate = asyncio.Event()
+
     class _FakeLLM:
         async def astream(self, _messages: list) -> AsyncIterator[SimpleNamespace]:
             yield SimpleNamespace(
@@ -160,6 +165,7 @@ async def test_stream_turn_emits_sse_with_mock_llm() -> None:
             )
 
         async def ainvoke(self, _messages: list) -> SimpleNamespace:
+            await title_gate.wait()
             return SimpleNamespace(
                 content="Helpful Chat Title",
                 usage_metadata={"input_tokens": 10, "output_tokens": 4},
@@ -191,6 +197,7 @@ async def test_stream_turn_emits_sse_with_mock_llm() -> None:
         patch.object(chat_service, "build_chat_model", return_value=_FakeLLM()),
     ):
         events: list[str] = []
+        # Stream MUST complete immediately while title generation is still blocked on title_gate.
         async for chunk in chat_service.stream_chat_turn(
             account=acc,
             chat_id=chat_id,
@@ -198,12 +205,214 @@ async def test_stream_turn_emits_sse_with_mock_llm() -> None:
         ):
             events.append(chunk)
 
-    joined = "".join(events)
-    assert "event: run_started" in joined
-    assert "event: thinking_delta" in joined
-    assert "event: text_delta" in joined
-    assert "event: usage_recorded" in joined
-    assert "event: title_updated" in joined
-    assert "event: run_completed" in joined
+        joined = "".join(events)
+        assert "event: run_started" in joined
+        assert "event: thinking_delta" in joined
+        assert "event: text_delta" in joined
+        assert "event: usage_recorded" in joined
+        assert "event: run_completed" in joined
+        assert "event: title_updated" not in joined
+
+        completed_frame = [e for e in events if e.startswith("event: run_completed")][0]
+        completed_data = json.loads(completed_frame.split("data: ", 1)[1])
+        assert completed_data["title_pending"] is True
+        assert completed_data["message"]["content"] == "Final answer."
+        assert completed_data["message"]["reasoning_content"] == "Thinking..."
+
+        # Now release background title generation and verify it persists cleanly.
+        title_gate.set()
+        if chat_service._BACKGROUND_TASKS:
+            await asyncio.gather(*list(chat_service._BACKGROUND_TASKS), return_exceptions=True)
+
+    async with sf() as db:
+        with bind_tenant_context(acc.id):
+            updated_chat = await chat_service.get_chat(db, chat_id)
+            assert updated_chat.title == "Helpful Chat Title"
 
     await engine.dispose()
+
+
+async def test_agent_runner_streams_tokens_immediately_and_runs_tools_concurrently() -> None:
+    import asyncio
+    import time
+
+    from langchain_core.messages import AIMessageChunk, HumanMessage
+    from langchain_core.tools import StructuredTool
+
+    from app.common.agent_runner import run_langgraph_agent_stream
+    from app.tools import ToolRuntimeContext
+
+    chunk2_gate = asyncio.Event()
+
+    class _StreamingLLM:
+        def bind_tools(self, _tools: list) -> "_StreamingLLM":
+            return self
+
+        async def astream(self, _messages: list) -> AsyncIterator[AIMessageChunk]:
+            yield AIMessageChunk(content="first ")
+            await chunk2_gate.wait()
+            yield AIMessageChunk(content="second")
+
+    ctx = ToolRuntimeContext(
+        account_id=UUID("00000000-0000-0000-0000-000000000001"),
+        db=None,  # type: ignore[arg-type]
+        tool_settings=None,  # type: ignore[arg-type]
+        chat_id=UUID("00000000-0000-0000-0000-000000000002"),
+    )
+
+    seen_deltas: list[str] = []
+    async for evt_name, evt_data in run_langgraph_agent_stream(
+        llm=_StreamingLLM(),  # type: ignore[arg-type]
+        messages=[HumanMessage(content="hi")],
+        tools=[],
+        ctx=ctx,
+    ):
+        if evt_name == "text_delta":
+            seen_deltas.append(str(evt_data["delta"]))
+            if seen_deltas == ["first "]:
+                # Proves chunk 1 was yielded BEFORE chunk 2 even became available!
+                chunk2_gate.set()
+
+    assert seen_deltas == ["first ", "second"]
+
+    async def _slow_tool(label: str) -> str:
+        await asyncio.sleep(0.08)
+        return f"done:{label}"
+
+    tool_a = StructuredTool.from_function(coroutine=_slow_tool, name="mock_a", description="a")
+    tool_b = StructuredTool.from_function(coroutine=_slow_tool, name="mock_b", description="b")
+
+    class _ToolCallingLLM:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def bind_tools(self, _tools: list) -> "_ToolCallingLLM":
+            return self
+
+        async def astream(self, _messages: list) -> AsyncIterator[AIMessageChunk]:
+            self.calls += 1
+            if self.calls == 1:
+                yield AIMessageChunk(
+                    content="",
+                    tool_calls=[
+                        {"id": "c1", "name": "mock_a", "args": {"label": "a"}},
+                        {"id": "c2", "name": "mock_b", "args": {"label": "b"}},
+                    ],
+                )
+            else:
+                yield AIMessageChunk(content="all done")
+
+    t0 = time.monotonic()
+    tool_results: list[str] = []
+    async for evt_name, evt_data in run_langgraph_agent_stream(
+        llm=_ToolCallingLLM(),  # type: ignore[arg-type]
+        messages=[HumanMessage(content="run both")],
+        tools=[tool_a, tool_b],
+        ctx=ctx,
+    ):
+        if evt_name == "tool_call_result":
+            tool_results.append(str(evt_data["output"]))
+    elapsed = time.monotonic() - t0
+    assert sorted(tool_results) == ["done:a", "done:b"]
+    # Two 80ms tools run concurrently (~80ms), well below sequential 160ms.
+    assert elapsed < 0.14
+
+
+def test_format_provider_error_info_uses_custom_concise_messages() -> None:
+    from app.common.exceptions import format_provider_error_info, is_high_demand_error
+
+    google_503 = RuntimeError(
+        "503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently "
+        "experiencing high demand. Spikes in demand are usually temporary.', "
+        "'status': 'UNAVAILABLE'}}"
+    )
+    assert is_high_demand_error(google_503) is True
+    code, msg = format_provider_error_info(google_503)
+    assert code == "high_demand"
+    assert "high demand" in msg.lower()
+    assert "{" not in msg
+
+    rate_err = RuntimeError("Error code: 429 - ResourceExhausted: requests per minute exceeded")
+    assert is_high_demand_error(rate_err) is False
+    assert format_provider_error_info(rate_err)[0] == "rate_limit"
+
+    quota_err = RuntimeError("insufficient_quota: billing limit reached https://example.com/docs")
+    assert is_high_demand_error(quota_err) is False
+    code, msg = format_provider_error_info(quota_err)
+    assert code == "quota_exceeded"
+    assert "https://" not in msg
+
+    mystery = RuntimeError("WeirdInternalSDKBlob foo=bar baz=qux {'trace': 'secret'}")
+    code, msg = format_provider_error_info(mystery)
+    assert code == "provider_error"
+    assert "secret" not in msg
+
+
+async def test_agent_runner_retries_high_demand_and_emits_notice() -> None:
+    import pytest
+    from langchain_core.messages import AIMessageChunk, HumanMessage
+
+    from app.common.agent_runner import run_langgraph_agent_stream
+    from app.tools import ToolRuntimeContext
+
+    ctx = ToolRuntimeContext(
+        account_id=UUID("00000000-0000-0000-0000-000000000001"),
+        db=None,  # type: ignore[arg-type]
+        tool_settings=None,  # type: ignore[arg-type]
+        chat_id=UUID("00000000-0000-0000-0000-000000000002"),
+    )
+
+    class _FlakyDemandLLM:
+        def __init__(self) -> None:
+            self.attempts = 0
+
+        def bind_tools(self, _tools: list) -> "_FlakyDemandLLM":
+            return self
+
+        async def astream(self, _messages: list) -> AsyncIterator[AIMessageChunk]:
+            self.attempts += 1
+            if self.attempts == 1:
+                raise RuntimeError("503 UNAVAILABLE: This model is experiencing high demand.")
+            yield AIMessageChunk(content="Recovered response.")
+
+    flaky = _FlakyDemandLLM()
+    events: list[tuple[str, dict]] = []
+    async for evt_name, evt_data in run_langgraph_agent_stream(
+        llm=flaky,  # type: ignore[arg-type]
+        messages=[HumanMessage(content="hello")],
+        tools=[],
+        ctx=ctx,
+        retry_delays=(0.0, 0.0),
+    ):
+        events.append((evt_name, evt_data))
+
+    assert flaky.attempts == 2
+    assert any(name == "retry_notice" for name, _ in events)
+    assert any(
+        name == "text_delta" and data["delta"] == "Recovered response."
+        for name, data in events
+    )
+
+    class _QuotaLLM:
+        def __init__(self) -> None:
+            self.attempts = 0
+
+        def bind_tools(self, _tools: list) -> "_QuotaLLM":
+            return self
+
+        async def astream(self, _messages: list) -> AsyncIterator[AIMessageChunk]:
+            self.attempts += 1
+            raise RuntimeError("429 insufficient_quota")
+            yield AIMessageChunk(content="never")  # pragma: no cover
+
+    quota_llm = _QuotaLLM()
+    with pytest.raises(RuntimeError, match="insufficient_quota"):
+        async for _ in run_langgraph_agent_stream(
+            llm=quota_llm,  # type: ignore[arg-type]
+            messages=[HumanMessage(content="hello")],
+            tools=[],
+            ctx=ctx,
+            retry_delays=(0.0, 0.0),
+        ):
+            pass
+    assert quota_llm.attempts == 1

@@ -1,8 +1,9 @@
 import asyncio
 import json
+import logging
 import time
-from collections import defaultdict
-from collections.abc import AsyncIterator
+from collections import OrderedDict, defaultdict
+from collections.abc import AsyncIterator, Coroutine
 from typing import Any
 from uuid import UUID
 
@@ -14,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.common.agent_runner import AgentRunResult, run_langgraph_agent_stream
 from app.common.crypto import decrypt_secret
 from app.common.db import async_session_factory
-from app.common.exceptions import NotFoundError, ValidationError, format_provider_error
+from app.common.exceptions import NotFoundError, ValidationError, format_provider_error_info
 from app.common.llm import build_chat_model
 from app.common.parsing import (
     bytes_to_data_url,
@@ -46,6 +47,53 @@ from app.modules.usage.service import record_usage_event
 from app.tools import ToolRuntimeContext
 from app.tools.mcp_bridge import build_mcp_tools
 from app.tools.registry import BUILTIN_TOOL_CATALOG, build_builtin_tools
+
+logger = logging.getLogger(__name__)
+
+_BACKGROUND_TASKS: set[asyncio.Task[Any]] = set()
+_ATTACHMENT_BYTES_CACHE: OrderedDict[tuple[UUID, str], bytes] = OrderedDict()
+_ATTACHMENT_CACHE_MAX_ITEMS = 32
+_ATTACHMENT_CACHE_MAX_TOTAL_BYTES = 16 * 1024 * 1024
+_ATTACHMENT_CACHE_MAX_ITEM_BYTES = 4 * 1024 * 1024
+_attachment_cache_bytes = 0
+
+
+def _spawn_background_task(coro: Coroutine[Any, Any, Any]) -> None:
+    """Launch a background task while retaining a strong reference until completion."""
+    task = asyncio.create_task(coro)
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
+
+
+async def _download_attachment_bytes(account_id: UUID, s3_key: str) -> bytes:
+    """Download attachment bytes from S3 with a small tenant-scoped LRU cache."""
+    global _attachment_cache_bytes
+    key = (account_id, s3_key)
+    cached = _ATTACHMENT_BYTES_CACHE.get(key)
+    if cached is not None:
+        _ATTACHMENT_BYTES_CACHE.move_to_end(key)
+        return cached
+
+    raw = await s3_storage.download_bytes(s3_key)
+    if len(raw) <= _ATTACHMENT_CACHE_MAX_ITEM_BYTES:
+        while _ATTACHMENT_BYTES_CACHE and (
+            len(_ATTACHMENT_BYTES_CACHE) >= _ATTACHMENT_CACHE_MAX_ITEMS
+            or _attachment_cache_bytes + len(raw) > _ATTACHMENT_CACHE_MAX_TOTAL_BYTES
+        ):
+            _, evicted = _ATTACHMENT_BYTES_CACHE.popitem(last=False)
+            _attachment_cache_bytes -= len(evicted)
+        _ATTACHMENT_BYTES_CACHE[key] = raw
+        _attachment_cache_bytes += len(raw)
+    return raw
+
+
+def _compute_sibling_ids(
+    all_msgs: list[Message], parent_id: UUID | None, msg_id: UUID
+) -> list[UUID]:
+    siblings = [m.id for m in all_msgs if m.parent_id == parent_id]
+    if msg_id not in siblings:
+        siblings.append(msg_id)
+    return siblings
 
 
 def _require_account_id() -> UUID:
@@ -259,6 +307,7 @@ async def _build_human_message(
     provider_type: str,
     text: str,
     attachments: list[dict[str, Any]],
+    files_by_id: dict[UUID, StoredFile] | None = None,
 ) -> HumanMessage:
     if not attachments:
         return HumanMessage(content=text)
@@ -268,14 +317,16 @@ async def _build_human_message(
 
     for att in attachments:
         file_id = UUID(str(att["file_id"]))
-        res = await db.execute(select(StoredFile).where(StoredFile.id == file_id))
-        f = res.scalar_one_or_none()
+        f = files_by_id.get(file_id) if files_by_id is not None else None
+        if f is None and files_by_id is None:
+            res = await db.execute(select(StoredFile).where(StoredFile.id == file_id))
+            f = res.scalar_one_or_none()
         if f is None:
             continue
 
         if is_image_content_type(f.content_type, f.filename):
             try:
-                raw = await s3_storage.download_bytes(f.s3_key)
+                raw = await _download_attachment_bytes(account_id, f.s3_key)
                 blocks.append(
                     {
                         "type": "image_url",
@@ -286,7 +337,7 @@ async def _build_human_message(
                 text_sections.append(f"[Attached image: {f.filename} (unavailable)]")
         elif is_audio_content_type(f.content_type, f.filename):
             try:
-                raw = await s3_storage.download_bytes(f.s3_key)
+                raw = await _download_attachment_bytes(account_id, f.s3_key)
                 if provider_type == "google":
                     import base64
 
@@ -314,7 +365,7 @@ async def _build_human_message(
             extracted = f.extracted_text
             if extracted is None:
                 try:
-                    raw = await s3_storage.download_bytes(f.s3_key)
+                    raw = await _download_attachment_bytes(account_id, f.s3_key)
                     extracted = extract_text_from_bytes(
                         raw, filename=f.filename, content_type=f.content_type
                     )
@@ -505,6 +556,23 @@ async def stream_chat_turn(
                 by_id = {m.id: m for m in all_msgs}
                 is_first_turn = len(all_msgs) == 0
 
+                # Batch-load every StoredFile referenced by existing messages or new attachments
+                referenced_file_ids: set[UUID] = set(payload.attachment_file_ids)
+                for m in all_msgs:
+                    for att in m.attachments_json or []:
+                        if att.get("file_id"):
+                            try:
+                                referenced_file_ids.add(UUID(str(att["file_id"])))
+                            except ValueError:
+                                pass
+                files_by_id: dict[UUID, StoredFile] = {}
+                if referenced_file_ids:
+                    f_res = await db.execute(
+                        select(StoredFile).where(StoredFile.id.in_(referenced_file_ids))
+                    )
+                    files_by_id = {row.id: row for row in f_res.scalars().all()}
+
+                created_user_msg = False
                 if payload.regenerate_from_message_id is not None:
                     target = by_id.get(payload.regenerate_from_message_id)
                     if target is None:
@@ -519,8 +587,7 @@ async def stream_chat_turn(
 
                     attachments_meta: list[dict[str, Any]] = []
                     for fid in payload.attachment_file_ids:
-                        f_res = await db.execute(select(StoredFile).where(StoredFile.id == fid))
-                        f_row = f_res.scalar_one_or_none()
+                        f_row = files_by_id.get(fid)
                         if f_row is not None:
                             attachments_meta.append(
                                 {
@@ -544,8 +611,9 @@ async def stream_chat_turn(
                     )
                     db.add(user_msg)
                     await db.flush()
-                    await db.refresh(user_msg)
                     by_id[user_msg.id] = user_msg
+                    all_msgs.append(user_msg)
+                    created_user_msg = True
 
                 chain: list[Message] = []
                 cur_id: UUID | None = user_msg.id
@@ -579,12 +647,21 @@ async def stream_chat_turn(
                                 provider_type=provider.provider_type,
                                 text=m.content,
                                 attachments=list(m.attachments_json or []),
+                                files_by_id=files_by_id,
                             )
                         )
                     elif m.role == "assistant":
                         lc_messages.append(AIMessage(content=m.content))
 
                 await db.commit()
+                prep_ms = int((time.monotonic() - t_start) * 1000)
+
+                user_msg_payload = None
+                if created_user_msg:
+                    user_siblings = _compute_sibling_ids(all_msgs, user_msg.parent_id, user_msg.id)
+                    user_msg_payload = _to_message_read(user_msg, user_siblings).model_dump(
+                        mode="json"
+                    )
 
                 yield format_sse(
                     "run_started",
@@ -593,6 +670,7 @@ async def stream_chat_turn(
                         "user_message_id": str(user_msg.id),
                         "provider_type": provider.provider_type,
                         "model_id": model_id,
+                        **({"user_message": user_msg_payload} if user_msg_payload else {}),
                     },
                 )
 
@@ -605,6 +683,7 @@ async def stream_chat_turn(
                     streaming=True,
                 )
 
+                ttft_ms: int | None = None
                 run_result = AgentRunResult()
                 async for evt_name, evt_data in run_langgraph_agent_stream(
                     llm=llm,
@@ -619,6 +698,8 @@ async def stream_chat_turn(
                         if evt_name == "approval_required":
                             # Persist partial assistant message + ToolApproval row cleanly
                             continue
+                        if ttft_ms is None and evt_name in {"text_delta", "thinking_delta"}:
+                            ttft_ms = int((time.monotonic() - t_start) * 1000)
                         yield format_sse(evt_name, evt_data)
 
                 latency_ms = int((time.monotonic() - t_start) * 1000)
@@ -640,10 +721,9 @@ async def stream_chat_turn(
                 )
                 db.add(assistant_msg)
                 await db.flush()
-                await db.refresh(assistant_msg)
+                all_msgs.append(assistant_msg)
 
-                chat_row = await get_chat(db, chat_id)
-                chat_row.active_leaf_id = assistant_msg.id
+                chat.active_leaf_id = assistant_msg.id
 
                 if run_result.pending_approval is not None:
                     approval = ToolApproval(
@@ -657,7 +737,6 @@ async def stream_chat_turn(
                     )
                     db.add(approval)
                     await db.flush()
-                    await db.refresh(approval)
                     await db.commit()
                     yield format_sse(
                         "approval_required",
@@ -680,9 +759,18 @@ async def stream_chat_turn(
                     reasoning_tokens=run_result.reasoning_tokens,
                     latency_ms=latency_ms,
                     chat_id=chat_id,
-                    agent_id=chat_row.agent_id,
+                    agent_id=chat.agent_id,
                 )
                 await db.commit()
+
+                asst_siblings = _compute_sibling_ids(
+                    all_msgs, assistant_msg.parent_id, assistant_msg.id
+                )
+                asst_payload = _to_message_read(assistant_msg, asst_siblings).model_dump(
+                    mode="json"
+                )
+
+                needs_title = is_first_turn or (chat.title == "New Chat" and len(all_msgs) <= 3)
 
                 yield format_sse(
                     "usage_recorded",
@@ -693,31 +781,43 @@ async def stream_chat_turn(
                         "latency_ms": latency_ms,
                     },
                 )
-
-                if is_first_turn or chat_row.title == "New Chat":
-                    new_title = await _maybe_generate_title(
-                        account_id=account_id,
-                        chat_id=chat_id,
-                        provider=provider,
-                        model_id=model_id,
-                        user_text=user_msg.content,
-                        assistant_text=run_result.text,
-                    )
-                    if new_title:
-                        yield format_sse("title_updated", {"title": new_title})
-
-                if agent is None or agent.memory_enabled:
-                    asyncio.create_task(distill_chat_background(account_id, chat_id))
-
                 yield format_sse(
                     "run_completed",
                     {
                         "chat_id": str(chat_id),
                         "assistant_message_id": str(assistant_msg.id),
+                        "message": asst_payload,
+                        "title_pending": needs_title,
                     },
                 )
+
+                # Run title generation & memory distillation AFTER run_completed
+                # so the SSE stream closes immediately.
+                if needs_title:
+                    _spawn_background_task(
+                        _maybe_generate_title(
+                            account_id=account_id,
+                            chat_id=chat_id,
+                            provider=provider,
+                            model_id=model_id,
+                            user_text=user_msg.content,
+                            assistant_text=run_result.text,
+                        )
+                    )
+
+                if agent is None or agent.memory_enabled:
+                    _spawn_background_task(distill_chat_background(account_id, chat_id))
+
+                logger.info(
+                    "chat_turn_timing chat_id=%s prep_ms=%d ttft_ms=%s total_ms=%d",
+                    chat_id,
+                    prep_ms,
+                    ttft_ms if ttft_ms is not None else -1,
+                    int((time.monotonic() - t_start) * 1000),
+                )
     except Exception as exc:
-        yield format_sse("error", {"detail": format_provider_error(exc)})
+        err_code, err_detail = format_provider_error_info(exc)
+        yield format_sse("error", {"detail": err_detail, "code": err_code})
 
 
 async def stream_tool_approval_resume(
@@ -879,6 +979,7 @@ async def stream_tool_approval_resume(
                 assistant_msg.output_tokens += run_result.output_tokens
                 latency_ms = int((time.monotonic() - t_start) * 1000)
 
+                assistant_msg.latency_ms = latency_ms
                 await record_usage_event(
                     db,
                     provider_type=provider.provider_type,
@@ -891,9 +992,17 @@ async def stream_tool_approval_resume(
                     agent_id=chat.agent_id,
                 )
                 await db.commit()
+                resumed_payload = _to_message_read(assistant_msg, [assistant_msg.id]).model_dump(
+                    mode="json"
+                )
                 yield format_sse(
                     "run_completed",
-                    {"chat_id": str(chat_id), "assistant_message_id": str(assistant_msg.id)},
+                    {
+                        "chat_id": str(chat_id),
+                        "assistant_message_id": str(assistant_msg.id),
+                        "message": resumed_payload,
+                    },
                 )
     except Exception as exc:
-        yield format_sse("error", {"detail": format_provider_error(exc)})
+        err_code, err_detail = format_provider_error_info(exc)
+        yield format_sse("error", {"detail": err_detail, "code": err_code})

@@ -158,6 +158,8 @@ def build_chat_model(
             "streaming": streaming,
             "stream_usage": True,
         }
+        if streaming:
+            kwargs["max_retries"] = 0
         if provider.base_url:
             kwargs["base_url"] = provider.base_url
         if temperature is not None:
@@ -176,6 +178,8 @@ def build_chat_model(
             "streaming": streaming,
             "stream_usage": True,
         }
+        if streaming:
+            kwargs["max_retries"] = 0
         if temperature is not None:
             kwargs["temperature"] = temperature
         if max_tokens is not None:
@@ -188,6 +192,8 @@ def build_chat_model(
             "api_key": api_key,
             "streaming": streaming,
         }
+        if streaming:
+            kwargs["max_retries"] = 0
         if temperature is not None:
             kwargs["temperature"] = temperature
         if max_tokens is not None:
@@ -199,6 +205,8 @@ def build_chat_model(
             "model": model_id,
             "google_api_key": api_key,
         }
+        if streaming:
+            kwargs["max_retries"] = 0
         if temperature is not None:
             kwargs["temperature"] = temperature
         if max_tokens is not None:
@@ -210,6 +218,8 @@ def build_chat_model(
             "model": model_id,
             "api_key": api_key,
         }
+        if streaming:
+            kwargs["max_retries"] = 0
         if temperature is not None:
             kwargs["temperature"] = temperature
         if max_tokens is not None:
