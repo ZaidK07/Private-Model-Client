@@ -13,15 +13,17 @@ function CodeBlock({
   language,
   code,
   onOpenArtifact,
+  streaming,
 }: {
   language: string;
   code: string;
   onOpenArtifact?: (artifact: ArtifactRecord) => void;
+  streaming?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
 
   if (language === "mermaid") {
-    return <MermaidViewer code={code} />;
+    return <MermaidViewer code={code} streaming={streaming} />;
   }
 
   const copyCode = async () => {
@@ -71,9 +73,11 @@ function CodeBlock({
 export function MarkdownRenderer({
   content,
   onOpenArtifact,
+  streaming = false,
 }: {
   content: string;
   onOpenArtifact?: (artifact: ArtifactRecord) => void;
+  streaming?: boolean;
 }) {
   return (
     <div className="text-[15px] leading-[1.75] text-[var(--text-primary)] break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
@@ -157,6 +161,7 @@ export function MarkdownRenderer({
                   language={match?.[1] ?? "text"}
                   code={raw}
                   onOpenArtifact={onOpenArtifact}
+                  streaming={streaming}
                 />
               );
             }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import mermaid from "mermaid";
 import { Code2, Download, Eye, ZoomIn, ZoomOut } from "lucide-react";
 import { IconButton } from "@/components/ui";
@@ -6,9 +6,21 @@ import { useUiStore } from "@/stores/uiStore";
 
 let lastMermaidTheme: "default" | "dark" | null = null;
 
-export function MermaidViewer({ code }: { code: string }) {
+function cleanupMermaidTempNode(renderId: string) {
+  document.getElementById(renderId)?.remove();
+  document.getElementById(`d${renderId}`)?.remove();
+}
+
+export function MermaidViewer({
+  code,
+  streaming = false,
+}: {
+  code: string;
+  streaming?: boolean;
+}) {
   const theme = useUiStore((s) => s.theme);
   const uid = useId().replace(/:/g, "_");
+  const seqRef = useRef(0);
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [showCode, setShowCode] = useState(false);
@@ -21,29 +33,59 @@ export function MermaidViewer({ code }: { code: string }) {
         startOnLoad: false,
         theme: mermaidTheme,
         securityLevel: "strict",
+        suppressErrorRendering: true,
       });
       lastMermaidTheme = mermaidTheme;
     }
 
+    const trimmed = code.trim();
+    if (!trimmed) {
+      setSvg("");
+      setError(null);
+      return;
+    }
+
     let cancelled = false;
-    (async () => {
-      try {
-        const { svg: rendered } = await mermaid.render(`pmc_mmd_${uid}_${mermaidTheme}`, code);
-        if (!cancelled) {
-          setSvg(rendered);
-          setError(null);
+    const delay = streaming ? 180 : 0;
+
+    const timer = window.setTimeout(() => {
+      const renderId = `pmc_mmd_${uid}_${mermaidTheme}_${++seqRef.current}`;
+      void (async () => {
+        try {
+          const valid = await mermaid.parse(trimmed, { suppressErrors: true });
+          if (cancelled) return;
+          if (!valid) {
+            setSvg("");
+            setError(streaming ? null : "Invalid Mermaid syntax");
+            return;
+          }
+          const { svg: rendered } = await mermaid.render(renderId, trimmed);
+          if (!cancelled) {
+            setSvg(rendered);
+            setError(null);
+          }
+        } catch (err) {
+          if (!cancelled) {
+            setSvg("");
+            setError(
+              streaming
+                ? null
+                : err instanceof Error
+                  ? err.message
+                  : "Invalid Mermaid syntax"
+            );
+          }
+        } finally {
+          cleanupMermaidTempNode(renderId);
         }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Invalid Mermaid syntax");
-        }
-      }
-    })();
+      })();
+    }, delay);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [code, uid, theme]);
+  }, [code, uid, theme, streaming]);
 
   const handleDownloadSvg = () => {
     if (!svg) return;
@@ -91,11 +133,13 @@ export function MermaidViewer({ code }: { code: string }) {
           )}
         </div>
       </div>
-      {showCode || error ? (
+      {showCode || error || !svg ? (
         <div className="p-3">
-          {error && (
+          {error ? (
             <p className="mb-2 text-xs text-[var(--accent-danger)]">Render error: {error}</p>
-          )}
+          ) : streaming && !showCode ? (
+            <p className="mb-2 text-xs text-[var(--text-muted)]">Drawing diagram…</p>
+          ) : null}
           <pre className="overflow-x-auto text-xs text-[var(--text-secondary)]">{code}</pre>
         </div>
       ) : (

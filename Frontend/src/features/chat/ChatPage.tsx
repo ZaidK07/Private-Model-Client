@@ -1158,7 +1158,11 @@ export function ChatPage() {
                   )}
                   <div className="w-full">
                     {streamingText ? (
-                      <MarkdownRenderer content={streamingText} onOpenArtifact={setActiveArtifact} />
+                      <MarkdownRenderer
+                        content={streamingText}
+                        onOpenArtifact={setActiveArtifact}
+                        streaming
+                      />
                     ) : (
                       <ThinkingIndicator
                         label={
