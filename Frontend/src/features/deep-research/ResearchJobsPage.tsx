@@ -697,21 +697,22 @@ export function ResearchJobsPage() {
   return (
     <div className="flex h-full overflow-hidden bg-[var(--bg-canvas)]">
       {/* Left Chat-History Style Jobs Rail */}
-      <aside className="flex w-[280px] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <div className="p-3 space-y-2.5 border-b border-[var(--border-subtle)]">
+      <aside className="flex w-[264px] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--chat-sidebar-bg)]">
+        <div className="p-3.5 space-y-2.5">
           <Button
-            variant="brand-outline"
-            className="w-full justify-start"
+            className="w-full"
             leftIcon={<Plus className="h-4 w-4" />}
             onClick={() => navigate("/research")}
           >
-            New Research
+            New Research Job
           </Button>
           <Input
+            pill
             placeholder="Search jobs..."
             value={jobSearch}
             onChange={(e) => setJobSearch(e.target.value)}
             leftAdornment={<Search className="h-3.5 w-3.5" />}
+            className="!h-8.5 !text-xs"
           />
         </div>
 

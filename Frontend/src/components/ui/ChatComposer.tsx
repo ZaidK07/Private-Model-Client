@@ -131,6 +131,19 @@ export function ChatComposer({
     }
   };
 
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (onKeyDown) {
+      onKeyDown(e);
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (!isStreaming && !uploading && readyToSend) {
+        onSend();
+      }
+    }
+  };
+
   return (
     <div className={`mx-auto w-full ${maxWidthClass} space-y-2`}>
       {banner}
@@ -166,7 +179,7 @@ export function ChatComposer({
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)}
           onPaste={handlePaste}
-          onKeyDown={onKeyDown}
+          onKeyDown={handleKeyDown}
           className="block w-full resize-none border-0 bg-transparent px-1.5 py-0.5 text-[15px] leading-6 text-[var(--text-primary)] placeholder:text-[var(--text-placeholder)] focus:outline-none max-h-48 overflow-y-auto"
         />
 

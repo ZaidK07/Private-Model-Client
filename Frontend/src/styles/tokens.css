@@ -101,6 +101,10 @@
   --scrollbar-thumb: #cbd5e1;
   --scrollbar-thumb-hover: #94a3b8;
 
+  /* Text Selection */
+  --selection-bg: #9fd0f7;
+  --selection-fg: #0b2540;
+
   /* Elevation */
   --shadow-sm: 0 1px 2px rgba(37, 56, 88, 0.04);
   --shadow-md: 0 6px 20px rgba(37, 56, 88, 0.08);
@@ -212,6 +216,10 @@
   /* Scrollbars */
   --scrollbar-thumb: #334155;
   --scrollbar-thumb-hover: #475569;
+
+  /* Text Selection */
+  --selection-bg: #2a7fd4;
+  --selection-fg: #ffffff;
 
   /* Elevation */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);

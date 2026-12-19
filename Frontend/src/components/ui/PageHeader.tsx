@@ -48,8 +48,8 @@ export function PageHeader({
         sticky ? "sticky top-0 z-20" : ""
       }`}
     >
-      <div className="flex min-h-[60px] flex-wrap items-center justify-between gap-4 py-3">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex min-h-[60px] flex-wrap sm:flex-nowrap items-center justify-between gap-4 py-3">
+        <div className="flex flex-1 items-center gap-3 min-w-0">
           {leading}
           <div className="min-w-0">
             <h1 className="truncate text-[19px] font-medium text-[var(--text-heading)] leading-tight">

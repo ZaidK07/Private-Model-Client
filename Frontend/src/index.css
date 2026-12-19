@@ -44,8 +44,13 @@
   }
 
   ::selection {
-    background-color: var(--brand-soft);
-    color: var(--text-heading);
+    background-color: var(--selection-bg);
+    color: var(--selection-fg);
+  }
+
+  ::-moz-selection {
+    background-color: var(--selection-bg);
+    color: var(--selection-fg);
   }
 
   h1,

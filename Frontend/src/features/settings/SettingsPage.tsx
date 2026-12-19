@@ -1600,7 +1600,7 @@ function DeepResearchSettingsSection() {
     <div>
       <PageHeader
         title="Deep Research Models & Caps"
-        subtitle="Use a fast/cheap Reader model to gather and filter web pages, and a stronger Planner/Writer model for blueprints, gap checks, and final reports."
+        subtitle="Configure your Reader model (collect & filter) and Planner/Writer model (blueprint, gap check & final report)."
         actions={
           <Button
             disabled={isLoading || !settings}
