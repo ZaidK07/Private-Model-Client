@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   BarChart3,
   Bot,
@@ -58,8 +58,21 @@ export function AppShell({
   const { account, refreshToken, clearSession } = useAuthStore();
   const { theme, toggleTheme, sidebarOpen, setSidebarOpen } = useUiStore();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const isNavItemActive = (to: string): boolean => {
+    if (to === "/research") {
+      return (
+        pathname === "/research" ||
+        (pathname.startsWith("/research/") &&
+          !pathname.startsWith("/research/reports") &&
+          !pathname.startsWith("/research/logs"))
+      );
+    }
+    return pathname === to || pathname.startsWith(`${to}/`);
+  };
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -136,34 +149,28 @@ export function AppShell({
               <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
+                  const active = isNavItemActive(item.to);
                   return (
                     <NavLink
                       key={item.to}
                       to={item.to}
-                      end={item.to === "/research"}
                       title={!sidebarOpen ? item.label : undefined}
-                      className={({ isActive }) =>
-                        `group relative flex items-center text-[13.5px] transition-colors ${
-                          sidebarOpen ? "gap-2.5 px-4 py-2.5" : "justify-center px-2 py-3"
-                        } ${
-                          isActive
-                            ? "bg-[var(--sidebar-active-bg)] text-white font-medium border-r-[3px] border-r-[var(--accent-success)]"
-                            : "text-[var(--brand-nav-text)] font-normal hover:bg-[var(--sidebar-active-bg)] hover:text-white"
-                        }`
-                      }
+                      className={`group relative flex items-center text-[13.5px] transition-colors ${
+                        sidebarOpen ? "gap-2.5 px-4 py-2.5" : "justify-center px-2 py-3"
+                      } ${
+                        active
+                          ? "bg-[var(--sidebar-active-bg)] text-white font-medium border-r-[3px] border-r-[var(--accent-success)]"
+                          : "text-[var(--brand-nav-text)] font-normal hover:bg-[var(--sidebar-active-bg)] hover:text-white"
+                      }`}
                     >
-                      {({ isActive }) => (
-                        <>
-                          <Icon
-                            className={`h-[17px] w-[17px] shrink-0 transition-colors ${
-                              isActive
-                                ? "text-white"
-                                : "text-[var(--brand-nav-icon)] group-hover:text-white"
-                            }`}
-                          />
-                          {sidebarOpen && <span className="truncate">{item.label}</span>}
-                        </>
-                      )}
+                      <Icon
+                        className={`h-[17px] w-[17px] shrink-0 transition-colors ${
+                          active
+                            ? "text-white"
+                            : "text-[var(--brand-nav-icon)] group-hover:text-white"
+                        }`}
+                      />
+                      {sidebarOpen && <span className="truncate">{item.label}</span>}
                     </NavLink>
                   );
                 })}

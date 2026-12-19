@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -92,6 +92,13 @@ export function SettingsPage() {
       ? (initialTab as SettingsTab)
       : "providers"
   );
+
+  useEffect(() => {
+    const t = searchParams.get("tab");
+    if (t && validTabs.includes(t as SettingsTab)) {
+      setTab(t as SettingsTab);
+    }
+  }, [searchParams]);
 
   const { data: providers = [] } = useQuery({
     queryKey: ["providers"],
@@ -1619,17 +1626,15 @@ function DeepResearchSettingsSection() {
           <div className="space-y-5">
             <Card>
               <CardHeader>
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <CardTitle>Role-Split Model Selection</CardTitle>
-                    <CardDescription>
-                      Models can come from different providers. Each new job snapshots these selections so changing settings never affects running jobs.
-                    </CardDescription>
-                  </div>
-                  <Badge tone={settings.is_configured ? "success" : "warning"}>
-                    {settings.is_configured ? "Configured" : "Setup Required"}
-                  </Badge>
+                <div className="min-w-0">
+                  <CardTitle>Role-Split Model Selection</CardTitle>
+                  <CardDescription>
+                    Models can come from different providers. Each new job snapshots these selections so changing settings never affects running jobs.
+                  </CardDescription>
                 </div>
+                <Badge tone={settings.is_configured ? "success" : "warning"} className="shrink-0">
+                  {settings.is_configured ? "Configured" : "Setup Required"}
+                </Badge>
               </CardHeader>
               <CardBody className="space-y-6">
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4">
@@ -1712,10 +1717,12 @@ function DeepResearchSettingsSection() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Pipeline Guardrails &amp; Limits</CardTitle>
-                <CardDescription>
-                  Hard caps prevent runaway Writer → Reader loops and control BYOK token cost.
-                </CardDescription>
+                <div className="min-w-0">
+                  <CardTitle>Pipeline Guardrails &amp; Limits</CardTitle>
+                  <CardDescription>
+                    Hard caps prevent runaway Writer → Reader loops and control BYOK token cost.
+                  </CardDescription>
+                </div>
               </CardHeader>
               <CardBody className="grid gap-4 md:grid-cols-3">
                 <Input

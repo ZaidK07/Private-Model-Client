@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, RefreshCw, ScrollText, Search } from "lucide-react";
@@ -25,6 +25,13 @@ export function ResearchLogsPage() {
   const [q, setQ] = useState(searchParams.get("q") ?? "");
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setJobId(searchParams.get("job_id") ?? "");
+    setCategory(searchParams.get("category") ?? "");
+    setLevel(searchParams.get("level") ?? "");
+    setQ(searchParams.get("q") ?? "");
+  }, [searchParams]);
 
   const { data: jobs = [] } = useQuery({
     queryKey: ["research-jobs"],
