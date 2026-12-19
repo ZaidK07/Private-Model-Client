@@ -1,5 +1,5 @@
-import { useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { memo, useMemo, useState } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -8,6 +8,99 @@ import { Check, Copy, Maximize2 } from "lucide-react";
 import { IconButton } from "@/components/ui";
 import { MermaidViewer } from "@/components/shared/MermaidViewer";
 import type { ArtifactRecord } from "@/types/api";
+
+const REMARK_PLUGINS_PLAIN = [remarkGfm];
+const REMARK_PLUGINS_MATH = [remarkGfm, remarkMath];
+const REHYPE_PLUGINS_MATH = [rehypeKatex];
+const EMPTY_PLUGINS: never[] = [];
+const MATH_HINT_RE = /\$|\\\(|\\\[/;
+
+const BASE_COMPONENTS: Components = {
+  h1({ children }) {
+    return (
+      <h1 className="mt-5 mb-2.5 text-xl font-semibold tracking-tight text-[var(--text-heading)]">
+        {children}
+      </h1>
+    );
+  },
+  h2({ children }) {
+    return (
+      <h2 className="mt-5 mb-2 text-lg font-semibold tracking-tight text-[var(--text-heading)]">
+        {children}
+      </h2>
+    );
+  },
+  h3({ children }) {
+    return (
+      <h3 className="mt-4 mb-1.5 text-base font-semibold text-[var(--text-heading)]">
+        {children}
+      </h3>
+    );
+  },
+  h4({ children }) {
+    return (
+      <h4 className="mt-3.5 mb-1 text-sm font-semibold text-[var(--text-heading)]">
+        {children}
+      </h4>
+    );
+  },
+  p({ children }) {
+    return <p className="my-3 leading-[1.75]">{children}</p>;
+  },
+  ul({ children }) {
+    return (
+      <ul className="my-2.5 list-disc pl-5 space-y-1.5 marker:text-[var(--brand-text)]">
+        {children}
+      </ul>
+    );
+  },
+  ol({ children }) {
+    return (
+      <ol className="my-2.5 list-decimal pl-5 space-y-1.5 marker:text-[var(--text-muted)] marker:font-medium">
+        {children}
+      </ol>
+    );
+  },
+  li({ children }) {
+    return <li className="leading-[1.65] pl-0.5">{children}</li>;
+  },
+  strong({ children }) {
+    return (
+      <strong className="font-semibold text-[var(--text-heading)]">
+        {children}
+      </strong>
+    );
+  },
+  blockquote({ children }) {
+    return (
+      <blockquote className="my-3 border-l-3 border-[var(--brand-primary)]/40 bg-[var(--bg-subtle)]/70 rounded-r-lg px-4 py-2 text-[13.5px] text-[var(--text-secondary)]">
+        {children}
+      </blockquote>
+    );
+  },
+  hr() {
+    return <hr className="my-4 border-[var(--border-subtle)]" />;
+  },
+  a(props) {
+    return <Anchor {...props} />;
+  },
+  table(props) {
+    return (
+      <div className="my-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+        <Table className="text-xs" {...props} />
+      </div>
+    );
+  },
+  thead(props) {
+    return <TableHead {...props} />;
+  },
+  th(props) {
+    return <TableHeaderCell className="px-3 py-2" {...props} />;
+  },
+  td(props) {
+    return <TableCell className="px-3 py-1.5" {...props} />;
+  },
+};
 
 function CodeBlock({
   language,
@@ -70,7 +163,7 @@ function CodeBlock({
   );
 }
 
-export function MarkdownRenderer({
+export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   onOpenArtifact,
   streaming = false,
@@ -79,124 +172,48 @@ export function MarkdownRenderer({
   onOpenArtifact?: (artifact: ArtifactRecord) => void;
   streaming?: boolean;
 }) {
+  const hasMath = useMemo(() => MATH_HINT_RE.test(content), [content]);
+
+  const components = useMemo<Components>(
+    () => ({
+      ...BASE_COMPONENTS,
+      code(props) {
+        const { children, className, ...rest } = props;
+        const match = /language-(\w+)/.exec(className || "");
+        const raw = String(children).replace(/\n$/, "");
+        const isBlock = Boolean(match) || raw.includes("\n");
+        if (isBlock) {
+          return (
+            <CodeBlock
+              language={match?.[1] ?? "text"}
+              code={raw}
+              onOpenArtifact={onOpenArtifact}
+              streaming={streaming}
+            />
+          );
+        }
+        return (
+          <code
+            className={`rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[12.5px] font-mono text-[var(--text-heading)] ${className ?? ""}`}
+            {...rest}
+          >
+            {children}
+          </code>
+        );
+      },
+    }),
+    [onOpenArtifact, streaming]
+  );
+
   return (
     <div className="text-[15px] leading-[1.75] text-[var(--text-primary)] break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeKatex]}
-        components={{
-          h1({ children }) {
-            return (
-              <h1 className="mt-5 mb-2.5 text-xl font-semibold tracking-tight text-[var(--text-heading)]">
-                {children}
-              </h1>
-            );
-          },
-          h2({ children }) {
-            return (
-              <h2 className="mt-5 mb-2 text-lg font-semibold tracking-tight text-[var(--text-heading)]">
-                {children}
-              </h2>
-            );
-          },
-          h3({ children }) {
-            return (
-              <h3 className="mt-4 mb-1.5 text-base font-semibold text-[var(--text-heading)]">
-                {children}
-              </h3>
-            );
-          },
-          h4({ children }) {
-            return (
-              <h4 className="mt-3.5 mb-1 text-sm font-semibold text-[var(--text-heading)]">
-                {children}
-              </h4>
-            );
-          },
-          p({ children }) {
-            return <p className="my-3 leading-[1.75]">{children}</p>;
-          },
-          ul({ children }) {
-            return (
-              <ul className="my-2.5 list-disc pl-5 space-y-1.5 marker:text-[var(--brand-text)]">
-                {children}
-              </ul>
-            );
-          },
-          ol({ children }) {
-            return (
-              <ol className="my-2.5 list-decimal pl-5 space-y-1.5 marker:text-[var(--text-muted)] marker:font-medium">
-                {children}
-              </ol>
-            );
-          },
-          li({ children }) {
-            return <li className="leading-[1.65] pl-0.5">{children}</li>;
-          },
-          strong({ children }) {
-            return (
-              <strong className="font-semibold text-[var(--text-heading)]">
-                {children}
-              </strong>
-            );
-          },
-          blockquote({ children }) {
-            return (
-              <blockquote className="my-3 border-l-3 border-[var(--brand-primary)]/40 bg-[var(--bg-subtle)]/70 rounded-r-lg px-4 py-2 text-[13.5px] text-[var(--text-secondary)]">
-                {children}
-              </blockquote>
-            );
-          },
-          hr() {
-            return <hr className="my-4 border-[var(--border-subtle)]" />;
-          },
-          code(props) {
-            const { children, className, ...rest } = props;
-            const match = /language-(\w+)/.exec(className || "");
-            const raw = String(children).replace(/\n$/, "");
-            const isBlock = Boolean(match) || raw.includes("\n");
-            if (isBlock) {
-              return (
-                <CodeBlock
-                  language={match?.[1] ?? "text"}
-                  code={raw}
-                  onOpenArtifact={onOpenArtifact}
-                  streaming={streaming}
-                />
-              );
-            }
-            return (
-              <code
-                className={`rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[12.5px] font-mono text-[var(--text-heading)] ${className ?? ""}`}
-                {...rest}
-              >
-                {children}
-              </code>
-            );
-          },
-          a(props) {
-            return <Anchor {...props} />;
-          },
-          table(props) {
-            return (
-              <div className="my-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
-                <Table className="text-xs" {...props} />
-              </div>
-            );
-          },
-          thead(props) {
-            return <TableHead {...props} />;
-          },
-          th(props) {
-            return <TableHeaderCell className="px-3 py-2" {...props} />;
-          },
-          td(props) {
-            return <TableCell className="px-3 py-1.5" {...props} />;
-          },
-        }}
+        remarkPlugins={hasMath ? REMARK_PLUGINS_MATH : REMARK_PLUGINS_PLAIN}
+        rehypePlugins={hasMath ? REHYPE_PLUGINS_MATH : EMPTY_PLUGINS}
+        components={components}
       >
         {content}
       </ReactMarkdown>
     </div>
   );
-}
+});

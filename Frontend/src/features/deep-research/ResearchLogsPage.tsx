@@ -131,7 +131,7 @@ export function ResearchLogsPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto p-6">
-        <div className="mx-auto max-w-6xl space-y-3">
+        <div className="w-full space-y-3">
           <p className="text-xs text-[var(--text-muted)]">
             Showing {logs.length} of {data?.total ?? 0} log entries (secrets &amp; raw HTML are automatically redacted).
           </p>

@@ -60,7 +60,7 @@ export function ResearchReportsPage() {
       />
 
       <div className="flex-1 overflow-y-auto p-6">
-        <div className="mx-auto max-w-5xl space-y-5">
+        <div className="w-full space-y-5">
           <div className="max-w-md">
             <Input
               placeholder="Search reports by title, topic, or summary..."
@@ -71,7 +71,7 @@ export function ResearchReportsPage() {
           </div>
 
           {isLoading ? (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               <Skeleton className="h-44" />
               <Skeleton className="h-44" />
             </div>
@@ -87,7 +87,7 @@ export function ResearchReportsPage() {
               }
             />
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {reports.map((report) => (
                 <Card
                   key={report.id}

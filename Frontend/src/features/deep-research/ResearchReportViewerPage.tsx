@@ -11,7 +11,6 @@ import {
   Globe,
   Printer,
   Repeat,
-  ScrollText,
 } from "lucide-react";
 import { MarkdownRenderer } from "@/components/shared/MarkdownRenderer";
 import {
@@ -92,17 +91,12 @@ export function ResearchReportViewerPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <Link to="/research/reports">
-              <Button variant="secondary" size="sm" leftIcon={<ArrowLeft className="h-3.5 w-3.5" />}>
+              <Button variant="brand-outline" size="sm" leftIcon={<ArrowLeft className="h-3.5 w-3.5" />}>
                 Reports
               </Button>
             </Link>
-            <Link to={`/research/logs?job_id=${report.id}`}>
-              <Button variant="secondary" size="sm" leftIcon={<ScrollText className="h-3.5 w-3.5" />}>
-                Logs
-              </Button>
-            </Link>
             <Button
-              variant="secondary"
+              variant="brand"
               size="sm"
               leftIcon={<Download className="h-3.5 w-3.5" />}
               onClick={handleDownload}
@@ -110,7 +104,7 @@ export function ResearchReportViewerPage() {
               Export .md
             </Button>
             <Button
-              variant="secondary"
+              variant="primary"
               size="sm"
               leftIcon={<Printer className="h-3.5 w-3.5" />}
               onClick={() => window.print()}
@@ -135,7 +129,7 @@ export function ResearchReportViewerPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto p-6">
-        <div className="mx-auto max-w-5xl space-y-5">
+        <div className="w-full space-y-5">
           {audit && audit.invalid_codes.length > 0 && (
             <Alert tone="warning" title="Citation audit noticed unknown references">
               The report text referenced unknown citation code(s):{" "}
@@ -143,50 +137,13 @@ export function ResearchReportViewerPage() {
             </Alert>
           )}
 
-          {tab === "report" && (
-            <div className="grid gap-6 lg:grid-cols-[1fr_260px]">
-              <Card>
-                <CardBody className="p-6 md:p-8">
-                  <MarkdownRenderer content={report.report_markdown} />
-                </CardBody>
-              </Card>
-
-              <aside className="space-y-3 print:hidden">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm">Quick Citations</CardTitle>
-                  </CardHeader>
-                  <CardBody className="max-h-[70vh] space-y-2 overflow-y-auto">
-                    {report.sources
-                      .filter((s) => s.status === "filtered")
-                      .map((src) => (
-                        <button
-                          key={src.id}
-                          type="button"
-                          onClick={() => setDrawerSource(src)}
-                          className="w-full rounded-lg border border-[var(--border-subtle)] p-2.5 text-left transition-colors hover:border-[var(--brand-text)]/40 hover:bg-[var(--bg-subtle)] cursor-pointer"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <Badge tone="brand" className="text-[10px]">
-                              {src.citation_code}
-                            </Badge>
-                            <span className="text-[10px] text-[var(--text-muted)]">
-                              {(src.relevance_score * 100).toFixed(0)}%
-                            </span>
-                          </div>
-                          <p className="mt-1 line-clamp-2 text-xs font-medium text-[var(--text-primary)]">
-                            {src.title || src.domain}
-                          </p>
-                          <p className="truncate text-[10px] text-[var(--text-muted)]">
-                            {src.domain}
-                          </p>
-                        </button>
-                      ))}
-                  </CardBody>
-                </Card>
-              </aside>
-            </div>
-          )}
+          <div className={tab === "report" ? "" : "hidden"}>
+            <Card>
+              <CardBody className="p-6 md:p-10">
+                <MarkdownRenderer content={report.report_markdown} />
+              </CardBody>
+            </Card>
+          </div>
 
           {tab === "sources" && (
             <div className="space-y-3">
