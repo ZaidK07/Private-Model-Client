@@ -109,7 +109,7 @@ export function LoginPage() {
           New to this workspace?{" "}
           <Link
             to="/register"
-            className="font-medium text-[var(--brand-primary)] hover:text-[var(--brand-active)] hover:underline"
+            className="font-medium text-[var(--brand-text)] hover:text-[var(--brand-text-hover)] hover:underline"
           >
             Create an account
           </Link>
@@ -197,7 +197,7 @@ export function RegisterPage() {
           Already have an account?{" "}
           <Link
             to="/login"
-            className="font-medium text-[var(--brand-primary)] hover:text-[var(--brand-active)] hover:underline"
+            className="font-medium text-[var(--brand-text)] hover:text-[var(--brand-text-hover)] hover:underline"
           >
             Log In
           </Link>

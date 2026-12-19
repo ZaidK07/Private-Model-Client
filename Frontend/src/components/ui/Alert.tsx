@@ -5,7 +5,7 @@ export type AlertTone = "info" | "success" | "warning" | "danger";
 
 const TONE_MAP: Record<AlertTone, { classes: string; icon: ReactNode }> = {
   info: {
-    classes: "bg-[var(--brand-soft)] text-[var(--brand-primary)] border-[var(--brand-primary)]/20",
+    classes: "bg-[var(--brand-soft)] text-[var(--brand-text)] border-[var(--brand-text)]/25",
     icon: <Info className="h-4 w-4 shrink-0 mt-0.5" />,
   },
   success: {

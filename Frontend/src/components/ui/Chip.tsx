@@ -8,7 +8,7 @@ const CHIP_TONES: Record<ChipTone, string> = {
   mint:
     "border-[var(--accent-green)]/25 bg-[var(--accent-mint-bg)] text-[var(--text-heading)] hover:bg-[var(--accent-mint-hover)]",
   brand:
-    "border-[var(--brand-primary)]/25 bg-[var(--brand-soft)] text-[var(--brand-primary)]",
+    "border-[var(--brand-text)]/25 bg-[var(--brand-soft)] text-[var(--brand-text)]",
 };
 
 export function Chip({

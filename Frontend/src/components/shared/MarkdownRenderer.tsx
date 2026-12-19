@@ -31,8 +31,8 @@ function CodeBlock({
   };
 
   return (
-    <div className="my-2.5 overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[#0f172a] text-slate-100">
-      <div className="flex items-center justify-between border-b border-white/10 px-3 py-1.5 text-[11px] text-slate-400">
+    <div className="my-2.5 overflow-hidden rounded-xl border border-[var(--border-code)] bg-[var(--bg-code)] text-slate-100">
+      <div className="flex items-center justify-between border-b border-[var(--border-code)] bg-[var(--bg-code-header)] px-3 py-1.5 text-[11px] text-slate-400">
         <span className="font-mono uppercase">{language || "text"}</span>
         <div className="flex items-center gap-1">
           {onOpenArtifact && (language === "html" || language === "svg") && (
@@ -114,7 +114,7 @@ export function MarkdownRenderer({
           },
           ul({ children }) {
             return (
-              <ul className="my-2.5 list-disc pl-5 space-y-1.5 marker:text-[var(--brand-primary)]">
+              <ul className="my-2.5 list-disc pl-5 space-y-1.5 marker:text-[var(--brand-text)]">
                 {children}
               </ul>
             );

@@ -23,6 +23,7 @@ interface UiState {
 function applyThemeClass(theme: ThemeMode) {
   if (typeof document !== "undefined") {
     document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.style.colorScheme = theme;
   }
 }
 

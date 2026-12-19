@@ -148,7 +148,7 @@ export function ChatComposer({
       >
         {isDragging && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[26px] bg-[var(--bg-surface)]/85 backdrop-blur-xs">
-            <span className="inline-flex items-center gap-2 rounded-full bg-[var(--brand-soft)] px-3.5 py-1.5 text-xs font-medium text-[var(--brand-primary)]">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[var(--brand-soft)] px-3.5 py-1.5 text-xs font-medium text-[var(--brand-text)]">
               <Upload className="h-3.5 w-3.5" />
               Drop files, images, or audio to attach
             </span>
@@ -188,7 +188,7 @@ export function ChatComposer({
                     onClick={openPicker}
                     leftIcon={
                       uploading ? (
-                        <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
+                        <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-text)]" />
                       ) : (
                         <Plus className="h-4 w-4" />
                       )

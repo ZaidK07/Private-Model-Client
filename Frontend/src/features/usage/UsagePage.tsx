@@ -135,7 +135,7 @@ export function UsagePage() {
                               {total.toLocaleString()} tok · ${Number(d.estimated_cost_usd).toFixed(4)}
                             </span>
                           </div>
-                          <div className="h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden">
+                          <div className="h-2 rounded-full bg-[var(--bg-track)] overflow-hidden">
                             <div
                               className="h-full rounded-full bg-[var(--brand-primary)]"
                               style={{ width: `${pct}%` }}

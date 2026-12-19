@@ -33,9 +33,9 @@ export function Drawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 dark:bg-black/65 backdrop-blur-xs">
       <aside
-        className={`${widthClass} h-full flex flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-lg)]`}
+        className={`${widthClass} h-full flex flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--shadow-lg)]`}
       >
         <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
           <div className="min-w-0">

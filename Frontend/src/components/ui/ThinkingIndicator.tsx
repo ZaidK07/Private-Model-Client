@@ -21,15 +21,15 @@ export function ThinkingIndicator({
   if (compact) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-        <Sparkles className="h-3 w-3 text-[var(--brand-primary)] animate-pulse" />
+        <Sparkles className="h-3 w-3 text-[var(--brand-text)] animate-pulse" />
         <span className="pmc-thinking-text">{label}</span>
         <span className="inline-flex items-center gap-0.5 pt-0.5" aria-hidden="true">
           <span
-            className="pmc-thinking-dot h-1 w-1 rounded-full bg-[var(--brand-primary)]"
+            className="pmc-thinking-dot h-1 w-1 rounded-full bg-[var(--brand-text)]"
             style={{ animationDelay: "0ms" }}
           />
           <span
-            className="pmc-thinking-dot h-1 w-1 rounded-full bg-[var(--brand-primary)]"
+            className="pmc-thinking-dot h-1 w-1 rounded-full bg-[var(--brand-text)]"
             style={{ animationDelay: "160ms" }}
           />
           <span
@@ -44,15 +44,15 @@ export function ThinkingIndicator({
   return (
     <div className="space-y-2.5 py-0.5" role="status" aria-live="polite">
       <div className="inline-flex items-center gap-2 text-[13px] font-medium">
-        <Sparkles className="h-3.5 w-3.5 text-[var(--brand-primary)] animate-pulse" />
+        <Sparkles className="h-3.5 w-3.5 text-[var(--brand-text)] animate-pulse" />
         <span className="pmc-thinking-text">{label}</span>
         <span className="inline-flex items-center gap-1 pt-0.5" aria-hidden="true">
           <span
-            className="pmc-thinking-dot h-1.5 w-1.5 rounded-full bg-[var(--brand-primary)]"
+            className="pmc-thinking-dot h-1.5 w-1.5 rounded-full bg-[var(--brand-text)]"
             style={{ animationDelay: "0ms" }}
           />
           <span
-            className="pmc-thinking-dot h-1.5 w-1.5 rounded-full bg-[var(--brand-primary)]"
+            className="pmc-thinking-dot h-1.5 w-1.5 rounded-full bg-[var(--brand-text)]"
             style={{ animationDelay: "160ms" }}
           />
           <span

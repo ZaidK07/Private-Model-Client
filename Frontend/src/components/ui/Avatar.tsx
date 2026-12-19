@@ -19,7 +19,7 @@ export function Avatar({ name, size = "md" }: AvatarProps) {
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] font-semibold text-[var(--brand-primary)] ${SIZE_CLASSES[size]}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] font-semibold text-[var(--brand-text)] ${SIZE_CLASSES[size]}`}
     >
       {initials}
     </span>

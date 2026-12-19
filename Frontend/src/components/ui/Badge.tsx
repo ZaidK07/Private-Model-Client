@@ -4,7 +4,7 @@ export type BadgeTone = "neutral" | "brand" | "success" | "warning" | "danger";
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
   neutral: "bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)]",
-  brand: "bg-[var(--brand-soft)] text-[var(--brand-primary)] border-transparent",
+  brand: "bg-[var(--brand-soft)] text-[var(--brand-text)] border-transparent",
   success: "bg-[var(--accent-success-soft)] text-[var(--accent-success)] border-transparent",
   warning: "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)] border-transparent",
   danger: "bg-[var(--accent-danger-soft)] text-[var(--accent-danger)] border-transparent",

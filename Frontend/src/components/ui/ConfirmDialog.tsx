@@ -18,7 +18,7 @@ export interface ConfirmDialogProps {
 const TONE_BADGE_CLASS: Record<NonNullable<ConfirmDialogProps["tone"]>, string> = {
   danger: "bg-[var(--accent-danger-soft)] text-[var(--accent-danger)]",
   warning: "bg-[var(--accent-warning-soft)] text-[var(--accent-warning)]",
-  primary: "bg-[var(--accent-success-soft)] text-[var(--accent-green)]",
+  primary: "bg-[var(--accent-success-soft)] text-[var(--accent-success)]",
 };
 
 const TONE_BUTTON_VARIANT = {
@@ -55,14 +55,14 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[1400] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[1400] flex items-center justify-center bg-black/50 dark:bg-black/65 p-4 backdrop-blur-xs"
       onClick={() => !loading && onClose()}
     >
       <div
         role="alertdialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-lg)] overflow-hidden"
+        className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--shadow-lg)] overflow-hidden"
       >
         <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] px-5 py-4">
           <h2 className="text-base font-semibold text-[var(--text-heading)]">{title}</h2>

@@ -283,7 +283,7 @@ export function MemoryPage() {
                         className="flex items-center justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-3 py-2 text-xs"
                       >
                         <span className="flex items-center gap-2 min-w-0">
-                          <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--brand-primary)]" />
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--brand-text)]" />
                           <span className="truncate font-medium text-[var(--text-heading)]">
                             {doc.title}
                           </span>

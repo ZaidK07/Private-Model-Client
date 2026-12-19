@@ -27,9 +27,9 @@ export function BrandLogo({
   const isAuth = variant === "auth";
 
   const resolvedStroke =
-    strokeColor ?? (isAuth ? "#FFFFFF" : isSidebar ? "#0A6EBD" : "currentColor");
+    strokeColor ?? (isAuth ? "#FFFFFF" : isSidebar ? "var(--sidebar-logo-stroke)" : "currentColor");
   const resolvedAccent =
-    accentColor ?? (isAuth ? "#81E696" : "var(--brand-green, #4CAF50)");
+    accentColor ?? (isAuth ? "#81E696" : "var(--accent-success)");
 
   const svg = (
     <svg
@@ -82,7 +82,7 @@ export function BrandLogo({
       aria-label={label}
       className={[
         "flex shrink-0 items-center justify-center shadow-[var(--shadow-sm)]",
-        isSidebar ? "h-9 w-9 rounded-md bg-white p-1.5" : "",
+        isSidebar ? "h-9 w-9 rounded-md bg-[var(--sidebar-logo-bg)] p-1.5" : "",
         isAuth ? "h-12 w-12 rounded-xl bg-[var(--brand-primary)] p-2.5" : "",
         className ?? "",
       ]

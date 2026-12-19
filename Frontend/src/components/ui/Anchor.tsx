@@ -14,7 +14,7 @@ export function Anchor({
   return (
     <a
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      className={`font-medium text-[var(--brand-primary)] hover:text-[var(--brand-active)] underline underline-offset-2 ${className}`}
+      className={`font-medium text-[var(--brand-text)] hover:text-[var(--brand-text-hover)] underline underline-offset-2 ${className}`}
       {...rest}
     >
       {children}

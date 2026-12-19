@@ -68,7 +68,7 @@ export function AppShell({
     <div className="flex h-screen w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-secondary)]">
       {/* Cobalt-Blue Primary Sidebar matching sample .sidebarLinksWrap */}
       <aside
-        className={`relative flex flex-col bg-[var(--brand-primary)] text-[var(--brand-nav-text)] transition-all duration-300 ease-in-out shrink-0 select-none ${
+        className={`relative flex flex-col border-r border-[var(--border-subtle)] bg-[var(--sidebar-bg)] text-[var(--brand-nav-text)] transition-all duration-300 ease-in-out shrink-0 select-none ${
           sidebarOpen ? "w-[224px]" : "w-[68px]"
         }`}
       >
@@ -95,7 +95,7 @@ export function AppShell({
               aria-label="Toggle sidebar"
               title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="!h-7 !w-7 !p-0 shrink-0 !text-[#E1EEFA] hover:!bg-white/15 hover:!text-white"
+              className="!h-7 !w-7 !p-0 shrink-0 !text-[var(--brand-nav-text)] hover:!bg-white/15 hover:!text-white"
             >
               {sidebarOpen ? (
                 <PanelLeftClose className="h-4 w-4" />
@@ -111,11 +111,11 @@ export function AppShell({
           {NAV_GROUPS.map((group) => (
             <div key={group.heading} className="mt-1">
               {sidebarOpen ? (
-                <div className="border-t border-white/15 px-4 pt-3.5 pb-2 text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[var(--brand-nav-label)]">
+                <div className="border-t border-[var(--sidebar-border)] px-4 pt-3.5 pb-2 text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[var(--brand-nav-label)]">
                   {group.heading}
                 </div>
               ) : (
-                <div className="mx-3 my-2 border-t border-white/15" />
+                <div className="mx-3 my-2 border-t border-[var(--sidebar-border)]" />
               )}
               <div className="space-y-0.5">
                 {group.items.map((item) => {
@@ -130,8 +130,8 @@ export function AppShell({
                           sidebarOpen ? "gap-2.5 px-4 py-2.5" : "justify-center px-2 py-3"
                         } ${
                           isActive
-                            ? "bg-[var(--brand-deep)] text-white font-medium border-r-[3px] border-r-[var(--accent-green)]"
-                            : "text-[var(--brand-nav-text)] font-normal hover:bg-[var(--brand-deep)] hover:text-white"
+                            ? "bg-[var(--sidebar-active-bg)] text-white font-medium border-r-[3px] border-r-[var(--accent-success)]"
+                            : "text-[var(--brand-nav-text)] font-normal hover:bg-[var(--sidebar-active-bg)] hover:text-white"
                         }`
                       }
                     >
@@ -156,11 +156,11 @@ export function AppShell({
         </nav>
 
         {/* Bottom User Profile Bar */}
-        <div className="border-t border-white/15 p-2.5 bg-[var(--brand-deep)]/50">
+        <div className="border-t border-[var(--sidebar-border)] p-2.5 bg-[var(--sidebar-footer-bg)]">
           <div
             className={`flex items-center ${
               sidebarOpen ? "justify-between gap-1.5 px-2 py-1.5" : "flex-col gap-2 py-1"
-            } rounded-md bg-[var(--brand-deep)]/75`}
+            } rounded-md bg-[var(--sidebar-card-bg)]`}
           >
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <Avatar name={account?.display_name ?? "User"} size="sm" />
@@ -181,7 +181,7 @@ export function AppShell({
                 aria-label="Toggle theme"
                 title="Toggle light/dark mode"
                 onClick={toggleTheme}
-                className="!h-7 !w-7 !p-0 !text-[#E1EEFA] hover:!bg-white/15 hover:!text-white"
+                className="!h-7 !w-7 !p-0 !text-[var(--brand-nav-text)] hover:!bg-white/15 hover:!text-white"
               >
                 {theme === "light" ? (
                   <Moon className="h-3.5 w-3.5" />
@@ -196,7 +196,7 @@ export function AppShell({
                 aria-label="Sign out"
                 title="Sign out"
                 onClick={handleLogout}
-                className="!h-7 !w-7 !p-0 !text-[#E1EEFA] hover:!bg-white/15 hover:!text-white"
+                className="!h-7 !w-7 !p-0 !text-[var(--brand-nav-text)] hover:!bg-white/15 hover:!text-white"
               >
                 <LogOut className="h-3.5 w-3.5" />
               </Button>

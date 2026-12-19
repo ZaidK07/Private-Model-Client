@@ -96,7 +96,7 @@ export function ArtifactDrawer({
         </div>
       )}
       {(artifact?.type === "code" || artifact?.type === "file") && (
-        <pre className="overflow-auto rounded-xl border border-[var(--border-subtle)] bg-[#0f172a] p-4 text-xs text-slate-100">
+        <pre className="overflow-auto rounded-xl border border-[var(--border-code)] bg-[var(--bg-code)] p-4 text-xs text-slate-100">
           <code>{artifact.content}</code>
         </pre>
       )}

@@ -51,8 +51,8 @@ export function InnerSidebarLayout<T extends string>({
                     onClick={() => onChange(item.id)}
                     className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[13px] transition-colors cursor-pointer border-l-[3px] ${
                       isActive
-                        ? "border-l-[var(--brand-active)] bg-[rgba(10,110,189,0.06)] font-medium text-[var(--brand-active)]"
-                        : "border-l-transparent text-[var(--text-secondary)] hover:bg-[rgba(10,110,189,0.04)] hover:text-[var(--brand-active)]"
+                        ? "border-l-[var(--brand-primary)] bg-[var(--brand-soft-active)] font-medium text-[var(--brand-text)]"
+                        : "border-l-transparent text-[var(--text-secondary)] hover:bg-[var(--brand-soft-hover)] hover:text-[var(--brand-text)]"
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">

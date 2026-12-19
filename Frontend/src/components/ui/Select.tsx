@@ -200,7 +200,7 @@ export function Select({
         </span>
         <ChevronDown
           className={`h-4 w-4 shrink-0 text-[var(--text-muted)] transition-transform duration-150 ${
-            open ? "rotate-180 text-[var(--brand-primary)]" : ""
+            open ? "rotate-180 text-[var(--brand-text)]" : ""
           }`}
         />
       </button>
@@ -217,7 +217,7 @@ export function Select({
               top: coords.flip ? undefined : `${coords.top}px`,
               bottom: coords.flip ? `${window.innerHeight - coords.top}px` : undefined,
             }}
-            className="z-[1300] overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-lg)]"
+            className="z-[1300] overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] shadow-[var(--shadow-lg)]"
           >
             {showSearch && (
               <div className="border-b border-[var(--border-subtle)] p-2 bg-[var(--bg-subtle)]/50">
@@ -258,7 +258,7 @@ export function Select({
                       onClick={() => emitSelect(opt.value)}
                       className={`flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[13px] transition-colors cursor-pointer ${
                         isSelected
-                          ? "bg-[var(--brand-soft)] font-medium text-[var(--brand-active)]"
+                          ? "bg-[var(--brand-soft)] font-medium text-[var(--brand-text)]"
                           : isHighlighted
                           ? "bg-[var(--bg-subtle)] text-[var(--text-heading)]"
                           : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
@@ -273,7 +273,7 @@ export function Select({
                         )}
                       </span>
                       {isSelected && (
-                        <Check className="h-3.5 w-3.5 shrink-0 text-[var(--brand-primary)]" />
+                        <Check className="h-3.5 w-3.5 shrink-0 text-[var(--brand-text)]" />
                       )}
                     </button>
                   );

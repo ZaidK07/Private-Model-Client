@@ -39,14 +39,14 @@ export function Tabs<T extends string>({
               onClick={() => onChange(item.id)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 isActive
-                  ? "bg-[var(--bg-surface)] text-[var(--brand-primary)] shadow-[var(--shadow-sm)]"
+                  ? "bg-[var(--bg-elevated)] text-[var(--brand-text)] shadow-[var(--shadow-sm)]"
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
               {item.icon}
               <span>{item.label}</span>
               {item.badge !== undefined && (
-                <span className="rounded-full bg-[var(--brand-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--brand-primary)]">
+                <span className="rounded-full bg-[var(--brand-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--brand-text)]">
                   {item.badge}
                 </span>
               )}
@@ -70,8 +70,8 @@ export function Tabs<T extends string>({
             onClick={() => onChange(item.id)}
             className={`relative inline-flex items-center gap-2 border-b-[3px] px-0.5 text-[13.5px] transition-colors cursor-pointer ${
               isActive
-                ? "border-[var(--brand-primary)] font-medium text-[var(--brand-primary)]"
-                : "border-transparent font-normal text-[var(--text-secondary)] hover:text-[var(--brand-primary)]"
+                ? "border-[var(--brand-text)] font-medium text-[var(--brand-text)]"
+                : "border-transparent font-normal text-[var(--text-secondary)] hover:text-[var(--brand-text)]"
             }`}
           >
             {item.icon}

@@ -64,7 +64,7 @@ export function ToastContainer() {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className="pointer-events-auto flex items-start gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-lg)]"
+          className="pointer-events-auto flex items-start gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 shadow-[var(--shadow-lg)]"
         >
           {t.tone === "success" && (
             <CheckCircle2 className="h-4.5 w-4.5 text-[var(--accent-success)] shrink-0 mt-0.5" />
@@ -73,7 +73,7 @@ export function ToastContainer() {
             <AlertCircle className="h-4.5 w-4.5 text-[var(--accent-danger)] shrink-0 mt-0.5" />
           )}
           {t.tone === "info" && (
-            <Info className="h-4.5 w-4.5 text-[var(--brand-primary)] shrink-0 mt-0.5" />
+            <Info className="h-4.5 w-4.5 text-[var(--brand-text)] shrink-0 mt-0.5" />
           )}
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-[var(--text-primary)]">{t.title}</p>

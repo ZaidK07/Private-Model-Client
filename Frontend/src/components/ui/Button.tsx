@@ -31,15 +31,15 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   secondary:
     "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] border border-[var(--border-input)]",
   outline:
-    "bg-[var(--bg-surface)] text-[var(--accent-green)] hover:bg-[var(--accent-success-soft)] border border-[var(--accent-green)]",
+    "bg-[var(--bg-surface)] text-[var(--accent-success)] hover:bg-[var(--accent-success-soft)] border border-[var(--accent-success)]/70",
   "brand-outline":
-    "bg-[var(--bg-surface)] text-[var(--brand-primary)] hover:bg-[var(--brand-soft)] border border-[var(--brand-primary)]",
+    "bg-[var(--bg-surface)] text-[var(--brand-text)] hover:bg-[var(--brand-soft)] border border-[var(--brand-text)]/60",
   ghost:
     "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] border border-transparent",
   warning:
-    "bg-[var(--accent-warning)] text-white hover:opacity-90 border border-[var(--accent-warning)] shadow-[var(--shadow-sm)]",
+    "bg-[var(--accent-warning-solid)] text-white hover:opacity-90 border border-[var(--accent-warning-solid)] shadow-[var(--shadow-sm)]",
   danger:
-    "bg-[var(--accent-danger)] text-white hover:opacity-90 border border-transparent shadow-[var(--shadow-sm)]",
+    "bg-[var(--accent-danger-solid)] text-white hover:opacity-90 border border-transparent shadow-[var(--shadow-sm)]",
   "danger-outline":
     "bg-[var(--bg-surface)] text-[var(--accent-danger)] hover:bg-[var(--accent-danger-soft)] border border-[var(--accent-danger)]",
 };

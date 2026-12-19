@@ -25,7 +25,7 @@ export function ThinkingBlock({
           <ThinkingIndicator compact label="Thinking" showLines={false} />
         ) : (
           <>
-            <Sparkles className="h-3 w-3 text-[var(--brand-primary)]" />
+            <Sparkles className="h-3 w-3 text-[var(--brand-text)]" />
             <span className="font-medium text-[var(--text-heading)]">Thought process</span>
           </>
         )}
@@ -33,7 +33,7 @@ export function ThinkingBlock({
           label="View model reasoning"
           size="sm"
           variant="ghost"
-          className="!h-5 !w-5 !rounded-full text-[var(--text-placeholder)] hover:text-[var(--brand-primary)]"
+          className="!h-5 !w-5 !rounded-full text-[var(--text-placeholder)] hover:text-[var(--brand-text)]"
           icon={<Info className="h-3 w-3" />}
           onClick={() => setDetailsOpen(true)}
         />

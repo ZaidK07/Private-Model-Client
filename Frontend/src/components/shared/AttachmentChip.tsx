@@ -14,11 +14,11 @@ export function AttachmentChip({
   onRemove?: () => void;
 }) {
   const icon = contentType.startsWith("image/") ? (
-    <ImageIcon className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
+    <ImageIcon className="h-3.5 w-3.5 text-[var(--brand-text)]" />
   ) : contentType.startsWith("audio/") ? (
     <Music className="h-3.5 w-3.5 text-[var(--accent-warning)]" />
   ) : (
-    <FileText className="h-3.5 w-3.5 text-[var(--accent-green)]" />
+    <FileText className="h-3.5 w-3.5 text-[var(--accent-success)]" />
   );
 
   const download = async () => {
@@ -46,7 +46,7 @@ export function AttachmentChip({
             size="sm"
             variant="ghost"
             onClick={() => void download()}
-            icon={<Download className="h-3 w-3 text-[var(--brand-primary)]" />}
+            icon={<Download className="h-3 w-3 text-[var(--brand-text)]" />}
             className="!h-5 !w-5"
           />
         ) : onRemove ? (

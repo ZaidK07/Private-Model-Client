@@ -132,7 +132,7 @@ export function DashboardPage() {
             variant="secondary"
             size="sm"
             pill={false}
-            leftIcon={<Plus className="h-3.5 w-3.5 text-[var(--brand-primary)]" />}
+            leftIcon={<Plus className="h-3.5 w-3.5 text-[var(--brand-text)]" />}
             onClick={() => navigate("/chat")}
           >
             New Conversation
@@ -141,7 +141,7 @@ export function DashboardPage() {
             variant="secondary"
             size="sm"
             pill={false}
-            leftIcon={<Bot className="h-3.5 w-3.5 text-[var(--brand-primary)]" />}
+            leftIcon={<Bot className="h-3.5 w-3.5 text-[var(--brand-text)]" />}
             onClick={() => navigate("/agents")}
           >
             Create Agent
@@ -150,7 +150,7 @@ export function DashboardPage() {
             variant="secondary"
             size="sm"
             pill={false}
-            leftIcon={<KeyRound className="h-3.5 w-3.5 text-[var(--brand-primary)]" />}
+            leftIcon={<KeyRound className="h-3.5 w-3.5 text-[var(--brand-text)]" />}
             onClick={() => navigate("/settings")}
           >
             Manage Providers
@@ -159,7 +159,7 @@ export function DashboardPage() {
             variant="secondary"
             size="sm"
             pill={false}
-            leftIcon={<Brain className="h-3.5 w-3.5 text-[var(--brand-primary)]" />}
+            leftIcon={<Brain className="h-3.5 w-3.5 text-[var(--brand-text)]" />}
             onClick={() => navigate("/memory")}
           >
             Living Memory
@@ -183,7 +183,7 @@ export function DashboardPage() {
                   <h4 className="text-[14px] font-semibold text-[var(--text-heading)]">
                     Estimated Spend
                   </h4>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#eaf2ff] text-[#1764bb]">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[var(--kpi-blue-bg)] text-[var(--kpi-blue-fg)]">
                     <Coins className="h-4 w-4" />
                   </span>
                 </div>
@@ -227,13 +227,13 @@ export function DashboardPage() {
             </Card>
 
             {/* Card 2: Token Throughput */}
-            <Card hoverable className="flex flex-col border-t-[3px] border-t-[#009d72]">
+            <Card hoverable className="flex flex-col border-t-[3px] border-t-[var(--kpi-teal-bar)]">
               <CardBody className="flex flex-1 flex-col p-4.5">
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <h4 className="text-[14px] font-semibold text-[var(--text-heading)]">
                     Token Volume
                   </h4>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#e4f6ef] text-[#009d72]">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[var(--kpi-teal-bg)] text-[var(--kpi-teal-fg)]">
                     <Cpu className="h-4 w-4" />
                   </span>
                 </div>
@@ -243,21 +243,21 @@ export function DashboardPage() {
                 </div>
 
                 {/* Segmented Progress Bar matching .overview-summary-progress */}
-                <div className="my-3 flex h-1.5 w-full overflow-hidden rounded-full bg-[#e4eaf1]">
-                  <div className="h-full bg-[#1258aa]" style={{ width: `${inputShare}%` }} />
-                  <div className="h-full bg-[#009d72]" style={{ width: `${outputShare}%` }} />
+                <div className="my-3 flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-track)]">
+                  <div className="h-full bg-[var(--kpi-blue-bar)]" style={{ width: `${inputShare}%` }} />
+                  <div className="h-full bg-[var(--kpi-teal-bar)]" style={{ width: `${outputShare}%` }} />
                 </div>
 
                 <div className="space-y-2 text-xs mt-auto">
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--text-muted)]">Input Tokens</span>
-                    <strong className="font-semibold text-[#1258aa] tabular-nums">
+                    <strong className="font-semibold text-[var(--kpi-blue-fg)] tabular-nums">
                       {(summary?.total_input_tokens ?? 0).toLocaleString()}
                     </strong>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--text-muted)]">Output Tokens</span>
-                    <strong className="font-semibold text-[#009d72] tabular-nums">
+                    <strong className="font-semibold text-[var(--kpi-teal-fg)] tabular-nums">
                       {(summary?.total_output_tokens ?? 0).toLocaleString()}
                     </strong>
                   </div>
@@ -280,13 +280,13 @@ export function DashboardPage() {
             </Card>
 
             {/* Card 3: Conversations & Agents */}
-            <Card hoverable className="flex flex-col border-t-[3px] border-t-[#ce6b20]">
+            <Card hoverable className="flex flex-col border-t-[3px] border-t-[var(--kpi-orange-bar)]">
               <CardBody className="flex flex-1 flex-col p-4.5">
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <h4 className="text-[14px] font-semibold text-[var(--text-heading)]">
                     Conversations
                   </h4>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#fff0e3] text-[#ce6b20]">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[var(--kpi-orange-bg)] text-[var(--kpi-orange-fg)]">
                     <MessageSquare className="h-4 w-4" />
                   </span>
                 </div>
@@ -330,13 +330,13 @@ export function DashboardPage() {
             </Card>
 
             {/* Card 4: Infrastructure & Vault */}
-            <Card hoverable className="flex flex-col border-t-[3px] border-t-[#05a4b5]">
+            <Card hoverable className="flex flex-col border-t-[3px] border-t-[var(--kpi-cyan-bar)]">
               <CardBody className="flex flex-1 flex-col p-4.5">
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <h4 className="text-[14px] font-semibold text-[var(--text-heading)]">
                     Models &amp; Knowledge
                   </h4>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#e0f7fa] text-[#05a4b5]">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[var(--kpi-cyan-bg)] text-[var(--kpi-cyan-fg)]">
                     <KeyRound className="h-4 w-4" />
                   </span>
                 </div>
@@ -414,7 +414,7 @@ export function DashboardPage() {
                             {total.toLocaleString()} tok · ${Number(d.estimated_cost_usd).toFixed(4)}
                           </span>
                         </div>
-                        <div className="h-2 rounded-full bg-[#e4eaf1] dark:bg-[var(--bg-subtle)] overflow-hidden">
+                        <div className="h-2 rounded-full bg-[var(--bg-track)] overflow-hidden">
                           <div
                             className="h-full rounded-full bg-[var(--brand-primary)] transition-all"
                             style={{ width: `${pct}%` }}
@@ -442,7 +442,7 @@ export function DashboardPage() {
                 variant="secondary"
                 size="sm"
                 className="w-full"
-                leftIcon={<Brain className="h-3.5 w-3.5 text-[var(--brand-primary)]" />}
+                leftIcon={<Brain className="h-3.5 w-3.5 text-[var(--brand-text)]" />}
                 onClick={() => navigate("/memory")}
               >
                 Open Memory &amp; Knowledge
@@ -457,7 +457,7 @@ export function DashboardPage() {
           <Card className="flex flex-col h-[340px]">
             <CardHeader>
               <CardTitle>Recent Chats</CardTitle>
-              <MessageSquare className="h-4 w-4 text-[var(--brand-primary)]" />
+              <MessageSquare className="h-4 w-4 text-[var(--brand-text)]" />
             </CardHeader>
             <CardBody className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)] !py-2">
               {chats.length === 0 ? (
@@ -469,11 +469,11 @@ export function DashboardPage() {
                   <div
                     key={c.id}
                     onClick={() => navigate(`/chat/${c.id}`)}
-                    className="flex items-center justify-between gap-2 py-2.5 text-xs cursor-pointer hover:text-[var(--brand-primary)]"
+                    className="flex items-center justify-between gap-2 py-2.5 text-xs cursor-pointer hover:text-[var(--brand-text)]"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       {c.is_pinned && (
-                        <Pin className="h-3 w-3 shrink-0 text-[var(--accent-green)]" />
+                        <Pin className="h-3 w-3 shrink-0 text-[var(--accent-success)]" />
                       )}
                       <span className="truncate font-medium text-[var(--text-heading)]">
                         {c.title}
@@ -490,7 +490,7 @@ export function DashboardPage() {
           <Card className="flex flex-col h-[340px]">
             <CardHeader>
               <CardTitle>Top Models</CardTitle>
-              <Cpu className="h-4 w-4 text-[#009d72]" />
+              <Cpu className="h-4 w-4 text-[var(--kpi-teal-fg)]" />
             </CardHeader>
             <CardBody className="flex-1 overflow-y-auto space-y-3 !py-3">
               {!summary?.by_model.length ? (
@@ -511,9 +511,9 @@ export function DashboardPage() {
                           {m.requests} reqs
                         </span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-[#e4eaf1] dark:bg-[var(--bg-subtle)] overflow-hidden">
+                      <div className="h-1.5 w-full rounded-full bg-[var(--bg-track)] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#009d72]"
+                          className="h-full rounded-full bg-[var(--kpi-teal-bar)]"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -528,7 +528,7 @@ export function DashboardPage() {
           <Card className="flex flex-col h-[340px]">
             <CardHeader>
               <CardTitle>Custom Agents</CardTitle>
-              <Bot className="h-4 w-4 text-[#ce6b20]" />
+              <Bot className="h-4 w-4 text-[var(--kpi-orange-fg)]" />
             </CardHeader>
             <CardBody className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)] !py-2">
               {agents.length === 0 ? (
@@ -543,7 +543,7 @@ export function DashboardPage() {
                     className="flex items-center justify-between gap-2.5 py-2.5 text-xs cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--brand-soft)] text-[var(--brand-primary)]">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--brand-soft)] text-[var(--brand-text)]">
                         <AgentIcon name={a.avatar_emoji} className="h-3.5 w-3.5" />
                       </span>
                       <span className="truncate font-medium text-[var(--text-heading)]">
@@ -563,7 +563,7 @@ export function DashboardPage() {
           <Card className="flex flex-col h-[340px]">
             <CardHeader>
               <CardTitle>Recent Activity</CardTitle>
-              <Activity className="h-4 w-4 text-[#05a4b5]" />
+              <Activity className="h-4 w-4 text-[var(--kpi-cyan-fg)]" />
             </CardHeader>
             <CardBody className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)] !py-2">
               {events.length === 0 ? (
@@ -581,7 +581,7 @@ export function DashboardPage() {
                         {ev.call_type} · {ev.latency_ms}ms
                       </p>
                     </div>
-                    <span className="shrink-0 font-mono text-[11px] text-[var(--accent-green)] font-medium">
+                    <span className="shrink-0 font-mono text-[11px] text-[var(--accent-success)] font-medium">
                       ${Number(ev.estimated_cost_usd).toFixed(4)}
                     </span>
                   </div>

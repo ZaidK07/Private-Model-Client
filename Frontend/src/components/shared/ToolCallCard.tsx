@@ -79,10 +79,10 @@ export function ToolCallCard({ tool }: { tool: ToolCallRecord }) {
 
   const statusIcon = (() => {
     if (tool.status === "running") {
-      return <Loader2 className="h-3 w-3 animate-spin text-[var(--brand-primary)]" />;
+      return <Loader2 className="h-3 w-3 animate-spin text-[var(--brand-text)]" />;
     }
     if (tool.status === "completed") {
-      return <CheckCircle2 className="h-3 w-3 text-[var(--accent-green)]" />;
+      return <CheckCircle2 className="h-3 w-3 text-[var(--accent-success)]" />;
     }
     if (tool.status === "approval_required") {
       return <ShieldAlert className="h-3 w-3 text-[var(--accent-warning)]" />;
@@ -104,14 +104,14 @@ export function ToolCallCard({ tool }: { tool: ToolCallRecord }) {
   return (
     <>
       <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)]/80 pl-2.5 pr-1 py-0.5 text-[11.5px] text-[var(--text-secondary)]">
-        <span className="text-[var(--brand-primary)]">{toolIcon(tool.name)}</span>
+        <span className="text-[var(--brand-text)]">{toolIcon(tool.name)}</span>
         <span className="font-medium text-[var(--text-heading)]">{label}</span>
         {statusIcon}
         <IconButton
           label={`View ${tool.name} details`}
           size="sm"
           variant="ghost"
-          className="!h-5 !w-5 !rounded-full text-[var(--text-placeholder)] hover:text-[var(--brand-primary)]"
+          className="!h-5 !w-5 !rounded-full text-[var(--text-placeholder)] hover:text-[var(--brand-text)]"
           icon={<Info className="h-3 w-3" />}
           onClick={() => setDetailsOpen(true)}
         />

@@ -539,7 +539,7 @@ export function ChatPage() {
                       key={art.id}
                       size="sm"
                       variant="secondary"
-                      leftIcon={<FileCode2 className="h-3.5 w-3.5 text-[var(--brand-primary)]" />}
+                      leftIcon={<FileCode2 className="h-3.5 w-3.5 text-[var(--brand-text)]" />}
                       onClick={() => setActiveArtifact(art)}
                     >
                       {art.title}
@@ -662,7 +662,7 @@ export function ChatPage() {
         onClick={() => navigate(`/chat/${c.id}`)}
         className={`group flex h-9.5 items-center justify-between gap-2 rounded-lg px-2.5 text-[12.5px] cursor-pointer transition-colors ${
           active
-            ? "bg-[var(--brand-soft)] font-medium text-[var(--brand-active)]"
+            ? "bg-[var(--brand-soft)] font-medium text-[var(--brand-text)]"
             : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-heading)]"
         }`}
       >
@@ -889,7 +889,7 @@ export function ChatPage() {
                           size="sm"
                           variant="secondary"
                           leftIcon={
-                            <FileCode2 className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
+                            <FileCode2 className="h-3.5 w-3.5 text-[var(--brand-text)]" />
                           }
                           onClick={() => setActiveArtifact(art)}
                         >
@@ -928,7 +928,7 @@ export function ChatPage() {
             canSend={Boolean(composerText.trim()) || pendingAttachments.length > 0}
             banner={
               editingParentId !== null ? (
-                <div className="flex items-center justify-between rounded-xl bg-[var(--brand-soft)] px-3.5 py-2 text-xs text-[var(--brand-primary)]">
+                <div className="flex items-center justify-between rounded-xl bg-[var(--brand-soft)] px-3.5 py-2 text-xs text-[var(--brand-text)]">
                   <span>Editing message — sending will create a new conversation branch.</span>
                   <Button size="sm" variant="ghost" onClick={() => setEditingParentId(null)}>
                     Cancel branch

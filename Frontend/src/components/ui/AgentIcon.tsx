@@ -70,7 +70,7 @@ export function AgentIconPicker({
               onClick={() => onChange(key)}
               className={`flex h-9 items-center justify-center rounded-md border transition-all cursor-pointer ${
                 active
-                  ? "border-[var(--brand-primary)] bg-[var(--brand-soft)] text-[var(--brand-primary)] ring-2 ring-[var(--brand-primary)]/15"
+                  ? "border-[var(--brand-text)] bg-[var(--brand-soft)] text-[var(--brand-text)] ring-2 ring-[var(--brand-text)]/15"
                   : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-heading)]"
               }`}
             >

@@ -6,8 +6,8 @@ export type StatTone = "brand" | "success" | "warning" | "neutral";
 const ICON_TONE_CLASSES: Record<StatTone, string> = {
   brand: "bg-[var(--brand-primary)] text-white",
   success: "bg-[var(--accent-green)] text-white",
-  warning: "bg-[var(--accent-warning)] text-white",
-  neutral: "bg-[var(--text-heading)] text-white",
+  warning: "bg-[var(--accent-warning-solid)] text-white",
+  neutral: "bg-[var(--neutral-badge-bg)] text-[var(--neutral-badge-fg)]",
 };
 
 export interface StatCardProps {
@@ -62,7 +62,7 @@ export function SummaryCard({
           <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-placeholder)] mb-1">
             {highlightLabel}
           </span>
-          <span className="text-[22px] font-bold text-[var(--accent-green)] tabular-nums">
+          <span className="text-[22px] font-bold text-[var(--accent-success)] tabular-nums">
             {highlightValue}
           </span>
         </div>

@@ -168,7 +168,7 @@ export function DatePicker({
               top: coords.flip ? undefined : `${coords.top}px`,
               bottom: coords.flip ? `${window.innerHeight - coords.top}px` : undefined,
             }}
-            className="z-[1300] w-[280px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--shadow-lg)]"
+            className="z-[1300] w-[280px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 shadow-[var(--shadow-lg)]"
           >
             <div className="mb-3 flex items-center justify-between">
               <button
@@ -216,7 +216,7 @@ export function DatePicker({
                       isSelected
                         ? "bg-[var(--brand-primary)] font-semibold text-white"
                         : isToday
-                        ? "border border-[var(--brand-primary)] text-[var(--brand-primary)] font-medium hover:bg-[var(--brand-soft)]"
+                        ? "border border-[var(--brand-text)] text-[var(--brand-text)] font-medium hover:bg-[var(--brand-soft)]"
                         : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                     }`}
                   >

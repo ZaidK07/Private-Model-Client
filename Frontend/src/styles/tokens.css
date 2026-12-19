@@ -1,31 +1,72 @@
 :root {
+  color-scheme: light;
+
   /* Reference Brand & Accent Palette */
   --brand-primary: #0a6ebd;
   --brand-active: #0a5a9a;
   --brand-deep: #08497d;
   --brand-soft: #e8f3fc;
+  --brand-soft-hover: rgba(10, 110, 189, 0.05);
+  --brand-soft-active: rgba(10, 110, 189, 0.08);
+  --brand-text: #0a6ebd;
+  --brand-text-hover: #0a5a9a;
   --brand-nav-text: #e1eefa;
   --brand-nav-icon: #bfdcf4;
   --brand-nav-label: #8fc2ea;
 
+  /* Sidebar Surfaces */
+  --sidebar-bg: #0a6ebd;
+  --sidebar-active-bg: #08497d;
+  --sidebar-footer-bg: rgba(8, 73, 125, 0.5);
+  --sidebar-card-bg: rgba(8, 73, 125, 0.75);
+  --sidebar-border: rgba(255, 255, 255, 0.15);
+  --sidebar-logo-bg: #ffffff;
+  --sidebar-logo-stroke: #0a6ebd;
+
   --accent-green: #4caf50;
   --accent-green-dark: #43a047;
-  --accent-success: #4caf50;
+  --accent-success: #2e7d32;
   --accent-success-soft: rgba(76, 175, 80, 0.14);
   --accent-mint-bg: #f6fff8;
   --accent-mint-hover: #eafaf0;
 
   --accent-warning: #d97706;
+  --accent-warning-solid: #d97706;
   --accent-warning-soft: #fef3c7;
   --accent-danger: #ef4444;
+  --accent-danger-solid: #dc2626;
   --accent-danger-soft: #fee2e2;
+
+  /* Neutral Badge / Icon Tile */
+  --neutral-badge-bg: #253858;
+  --neutral-badge-fg: #ffffff;
+
+  /* KPI Accents */
+  --kpi-blue-bg: #eaf2ff;
+  --kpi-blue-fg: #1764bb;
+  --kpi-blue-bar: #1258aa;
+  --kpi-teal-bg: #e4f6ef;
+  --kpi-teal-fg: #009d72;
+  --kpi-teal-bar: #009d72;
+  --kpi-orange-bg: #fff0e3;
+  --kpi-orange-fg: #ce6b20;
+  --kpi-orange-bar: #ce6b20;
+  --kpi-cyan-bg: #e0f7fa;
+  --kpi-cyan-fg: #05a4b5;
+  --kpi-cyan-bar: #05a4b5;
 
   /* Surfaces */
   --bg-canvas: #f1f5f9;
   --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
   --bg-subtle: #f5f8fa;
   --bg-hover: #ebf0f5;
+  --bg-track: #e4eaf1;
   --bg-summary-tint: #f0f4ff;
+  --bg-code: #0f172a;
+  --bg-code-header: #162033;
+  --border-code: rgba(255, 255, 255, 0.1);
+  --switch-track-off: #cbd5e1;
 
   /* Typography */
   --text-heading: #253858;
@@ -41,6 +82,10 @@
   --border-input: #cccccc;
   --border-strong: rgba(15, 23, 42, 0.16);
 
+  /* Scrollbars */
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #94a3b8;
+
   /* Elevation */
   --shadow-sm: 0 1px 2px rgba(37, 56, 88, 0.04);
   --shadow-md: 0 6px 20px rgba(37, 56, 88, 0.08);
@@ -52,50 +97,100 @@
 }
 
 .dark {
-  --brand-primary: #0a6ebd;
-  --brand-active: #0a5a9a;
-  --brand-deep: #073e6b;
-  --brand-soft: rgba(10, 110, 189, 0.18);
-  --brand-nav-text: #e1eefa;
-  --brand-nav-icon: #bfdcf4;
-  --brand-nav-label: #8fc2ea;
+  color-scheme: dark;
 
-  --accent-green: #52c465;
-  --accent-green-dark: #43a047;
-  --accent-success: #52c465;
+  --brand-primary: #1273c4;
+  --brand-active: #0e5ea3;
+  --brand-deep: #0b4a80;
+  --brand-soft: rgba(56, 152, 236, 0.16);
+  --brand-soft-hover: rgba(56, 152, 236, 0.1);
+  --brand-soft-active: rgba(56, 152, 236, 0.18);
+  --brand-text: #62b6ff;
+  --brand-text-hover: #90cdff;
+  --brand-nav-text: #dce8f5;
+  --brand-nav-icon: #a9c7e4;
+  --brand-nav-label: #7faad1;
+
+  /* Sidebar Surfaces */
+  --sidebar-bg: #0c233c;
+  --sidebar-active-bg: #133558;
+  --sidebar-footer-bg: rgba(7, 20, 36, 0.55);
+  --sidebar-card-bg: rgba(19, 53, 88, 0.7);
+  --sidebar-border: rgba(148, 163, 184, 0.16);
+  --sidebar-logo-bg: rgba(98, 182, 255, 0.14);
+  --sidebar-logo-stroke: #62b6ff;
+
+  --accent-green: #2e9045;
+  --accent-green-dark: #267839;
+  --accent-success: #5cd070;
   --accent-success-soft: rgba(82, 196, 101, 0.16);
-  --accent-mint-bg: rgba(82, 196, 101, 0.1);
-  --accent-mint-hover: rgba(82, 196, 101, 0.18);
+  --accent-mint-bg: rgba(82, 196, 101, 0.11);
+  --accent-mint-hover: rgba(82, 196, 101, 0.2);
 
-  --accent-warning: #f59e0b;
-  --accent-warning-soft: rgba(245, 158, 11, 0.15);
+  --accent-warning: #fbbf24;
+  --accent-warning-solid: #b45309;
+  --accent-warning-soft: rgba(245, 158, 11, 0.16);
   --accent-danger: #f87171;
-  --accent-danger-soft: rgba(248, 113, 113, 0.15);
+  --accent-danger-solid: #dc2626;
+  --accent-danger-soft: rgba(248, 113, 113, 0.16);
 
-  --bg-canvas: #0f172a;
-  --bg-surface: #162033;
-  --bg-subtle: #1e293b;
-  --bg-hover: #263449;
-  --bg-summary-tint: rgba(10, 110, 189, 0.14);
+  /* Neutral Badge / Icon Tile */
+  --neutral-badge-bg: #334155;
+  --neutral-badge-fg: #f1f5f9;
 
+  /* KPI Accents */
+  --kpi-blue-bg: rgba(56, 152, 236, 0.16);
+  --kpi-blue-fg: #62b6ff;
+  --kpi-blue-bar: #3b9eff;
+  --kpi-teal-bg: rgba(16, 185, 129, 0.16);
+  --kpi-teal-fg: #34d399;
+  --kpi-teal-bar: #10b981;
+  --kpi-orange-bg: rgba(249, 115, 22, 0.16);
+  --kpi-orange-fg: #fb923c;
+  --kpi-orange-bar: #f97316;
+  --kpi-cyan-bg: rgba(6, 182, 212, 0.16);
+  --kpi-cyan-fg: #22d3ee;
+  --kpi-cyan-bar: #06b6d4;
+
+  /* Surfaces */
+  --bg-canvas: #0b1220;
+  --bg-surface: #111a2e;
+  --bg-elevated: #162138;
+  --bg-subtle: #18253e;
+  --bg-hover: #21304d;
+  --bg-track: #25344f;
+  --bg-summary-tint: rgba(56, 152, 236, 0.12);
+  --bg-code: #080e1a;
+  --bg-code-header: #0f172a;
+  --border-code: rgba(148, 163, 184, 0.16);
+  --switch-track-off: #334155;
+
+  /* Typography */
   --text-heading: #f1f5f9;
-  --text-primary: #f1f5f9;
+  --text-primary: #e2e8f0;
   --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
   --text-placeholder: #64748b;
 
+  /* Borders & Dividers */
   --border-subtle: rgba(148, 163, 184, 0.14);
   --border-header: rgba(148, 163, 184, 0.16);
   --border-inner: rgba(148, 163, 184, 0.16);
-  --border-input: rgba(148, 163, 184, 0.28);
-  --border-strong: rgba(148, 163, 184, 0.26);
+  --border-input: rgba(148, 163, 184, 0.24);
+  --border-strong: rgba(148, 163, 184, 0.34);
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.42);
-  --shadow-lg: 0 20px 44px rgba(0, 0, 0, 0.55);
+  /* Scrollbars */
+  --scrollbar-thumb: #334155;
+  --scrollbar-thumb-hover: #475569;
 
-  --shimmer-base: #1e293b;
-  --shimmer-highlight: #2a3950;
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.46);
+  --shadow-lg: 0 20px 44px rgba(0, 0, 0, 0.6);
+
+  /* Shimmer */
+  --shimmer-base: #18253e;
+  --shimmer-highlight: #243554;
 }
 
 @keyframes pmc-shimmer {
@@ -134,8 +229,8 @@
   background-image: linear-gradient(
     90deg,
     var(--text-secondary) 0%,
-    var(--brand-primary) 35%,
-    var(--accent-green) 55%,
+    var(--brand-text) 35%,
+    var(--accent-success) 55%,
     var(--text-secondary) 100%
   );
   background-size: 200% auto;

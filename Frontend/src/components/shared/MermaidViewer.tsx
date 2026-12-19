@@ -2,10 +2,12 @@ import { useEffect, useId, useState } from "react";
 import mermaid from "mermaid";
 import { Code2, Download, Eye, ZoomIn, ZoomOut } from "lucide-react";
 import { IconButton } from "@/components/ui";
+import { useUiStore } from "@/stores/uiStore";
 
-let mermaidInitialized = false;
+let lastMermaidTheme: "default" | "dark" | null = null;
 
 export function MermaidViewer({ code }: { code: string }) {
+  const theme = useUiStore((s) => s.theme);
   const uid = useId().replace(/:/g, "_");
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
@@ -13,19 +15,20 @@ export function MermaidViewer({ code }: { code: string }) {
   const [zoom, setZoom] = useState(1);
 
   useEffect(() => {
-    if (!mermaidInitialized) {
+    const mermaidTheme = theme === "dark" ? "dark" : "default";
+    if (lastMermaidTheme !== mermaidTheme) {
       mermaid.initialize({
         startOnLoad: false,
-        theme: document.documentElement.classList.contains("dark") ? "dark" : "default",
+        theme: mermaidTheme,
         securityLevel: "strict",
       });
-      mermaidInitialized = true;
+      lastMermaidTheme = mermaidTheme;
     }
 
     let cancelled = false;
     (async () => {
       try {
-        const { svg: rendered } = await mermaid.render(`pmc_mmd_${uid}`, code);
+        const { svg: rendered } = await mermaid.render(`pmc_mmd_${uid}_${mermaidTheme}`, code);
         if (!cancelled) {
           setSvg(rendered);
           setError(null);
@@ -40,7 +43,7 @@ export function MermaidViewer({ code }: { code: string }) {
     return () => {
       cancelled = true;
     };
-  }, [code, uid]);
+  }, [code, uid, theme]);
 
   const handleDownloadSvg = () => {
     if (!svg) return;
@@ -96,7 +99,7 @@ export function MermaidViewer({ code }: { code: string }) {
           <pre className="overflow-x-auto text-xs text-[var(--text-secondary)]">{code}</pre>
         </div>
       ) : (
-        <div className="overflow-auto p-4 flex justify-center bg-white/60 dark:bg-slate-950/40">
+        <div className="overflow-auto p-4 flex justify-center bg-[var(--bg-subtle)]/40">
           <div
             style={{ transform: `scale(${zoom})`, transformOrigin: "top center" }}
             dangerouslySetInnerHTML={{ __html: svg }}

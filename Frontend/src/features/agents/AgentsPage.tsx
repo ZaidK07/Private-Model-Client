@@ -249,7 +249,7 @@ export function AgentsPage() {
               <Card key={a.id} hoverable className="flex flex-col justify-between">
                 <CardBody className="space-y-3 p-5">
                   <div className="flex items-start justify-between gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-primary)]">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-text)]">
                       <AgentIcon name={a.avatar_emoji} className="h-5 w-5" />
                     </span>
                     <div className="flex items-center gap-1">

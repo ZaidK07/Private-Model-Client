@@ -28,7 +28,7 @@ export function Switch({
         disabled={disabled}
         onClick={() => !disabled && onChange(!checked)}
         className={`relative inline-flex h-6 w-12 shrink-0 items-center rounded-full transition-colors duration-200 cursor-pointer ${
-          checked ? "bg-[var(--brand-primary)]" : "bg-[#cbd5e1] dark:bg-slate-600"
+          checked ? "bg-[var(--brand-primary)]" : "bg-[var(--switch-track-off)]"
         }`}
       >
         <span
@@ -38,7 +38,7 @@ export function Switch({
         />
       </button>
       {showStateLabel && (
-        <span className="min-w-6 text-[11px] font-semibold uppercase tracking-wide text-[#7b8a9b]">
+        <span className="min-w-6 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
           {checked ? "ON" : "OFF"}
         </span>
       )}
