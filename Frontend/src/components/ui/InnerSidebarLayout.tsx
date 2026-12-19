@@ -28,8 +28,8 @@ export function InnerSidebarLayout<T extends string>({
   children,
 }: InnerSidebarLayoutProps<T>) {
   return (
-    <div className="flex min-h-full flex-col md:flex-row bg-[var(--bg-canvas)]">
-      <aside className="w-full md:w-60 md:min-w-60 shrink-0 border-b md:border-b-0 md:border-r border-[var(--border-inner)] bg-[var(--bg-surface)] flex flex-col">
+    <div className="flex min-h-full flex-col md:h-full md:flex-row md:overflow-hidden bg-[var(--bg-canvas)]">
+      <aside className="w-full md:h-full md:w-60 md:min-w-60 shrink-0 border-b md:border-b-0 md:border-r border-[var(--border-inner)] bg-[var(--bg-surface)] flex flex-col">
         <div className="px-5 pt-6 pb-3">
           <h1 className="text-xl font-medium text-[var(--text-heading)]">{title}</h1>
         </div>
@@ -76,7 +76,7 @@ export function InnerSidebarLayout<T extends string>({
         )}
       </aside>
 
-      <div className="flex-1 min-w-0">{children}</div>
+      <div className="flex-1 min-w-0 md:h-full md:overflow-y-auto">{children}</div>
     </div>
   );
 }

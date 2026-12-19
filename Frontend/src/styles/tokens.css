@@ -68,6 +68,21 @@
   --border-code: rgba(255, 255, 255, 0.1);
   --switch-track-off: #cbd5e1;
 
+  /* Chat Workspace */
+  --chat-bg: #ffffff;
+  --chat-sidebar-bg: #f6f8fb;
+  --user-bubble-bg: var(--brand-primary);
+  --user-bubble-fg: #ffffff;
+  --composer-bg: #f2f6fc;
+  --composer-focus-bg: #f7fafe;
+  --composer-border: rgba(10, 110, 189, 0.16);
+  --composer-focus-border: rgba(10, 110, 189, 0.42);
+  --composer-pill-bg: #ffffff;
+  --composer-pill-hover: #e8eef5;
+  --model-pill-bg: #dfeeff;
+  --model-pill-hover: #cce4fc;
+  --composer-shadow: 0 4px 20px rgba(10, 56, 108, 0.07), 0 1px 3px rgba(10, 56, 108, 0.04);
+
   /* Typography */
   --text-heading: #253858;
   --text-primary: #253858;
@@ -164,6 +179,21 @@
   --bg-code-header: #0f172a;
   --border-code: rgba(148, 163, 184, 0.16);
   --switch-track-off: #334155;
+
+  /* Chat Workspace */
+  --chat-bg: #0b1220;
+  --chat-sidebar-bg: #0e1729;
+  --user-bubble-bg: var(--brand-primary);
+  --user-bubble-fg: #ffffff;
+  --composer-bg: #132038;
+  --composer-focus-bg: #162540;
+  --composer-border: rgba(98, 182, 255, 0.18);
+  --composer-focus-border: rgba(98, 182, 255, 0.45);
+  --composer-pill-bg: #1c2d4a;
+  --composer-pill-hover: #253a5e;
+  --model-pill-bg: rgba(56, 152, 236, 0.2);
+  --model-pill-hover: rgba(56, 152, 236, 0.3);
+  --composer-shadow: 0 8px 30px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.28);
 
   /* Typography */
   --text-heading: #f1f5f9;

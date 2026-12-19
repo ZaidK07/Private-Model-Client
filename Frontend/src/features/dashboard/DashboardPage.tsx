@@ -26,7 +26,7 @@ import {
   PageHeader,
   Select,
   Skeleton,
-  SummaryCard,
+  StatCard,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
 import { getProviderEnabledModels } from "@/lib/providerModels";
@@ -381,73 +381,76 @@ export function DashboardPage() {
           </div>
         )}
 
-        {/* Trend Bar Chart + Memory Snapshot Row */}
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
-          <Card className="min-w-0">
-            <CardHeader>
-              <div>
-                <CardTitle>Daily Token Activity</CardTitle>
-                <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                  Daily request throughput across the selected {days}-day window
-                </p>
+        {/* Daily Token Activity (Full Width) + Memory Snapshot Strip */}
+        <Card className="min-w-0">
+          <CardHeader>
+            <div>
+              <CardTitle>Daily Token Activity</CardTitle>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                Daily request throughput across the selected {days}-day window
+              </p>
+            </div>
+            <Badge tone="brand">
+              <BarChart3 className="h-3 w-3" />
+              Live Metrics
+            </Badge>
+          </CardHeader>
+          <CardBody className="space-y-3">
+            {!summary?.daily.length ? (
+              <div className="py-10 text-center text-xs text-[var(--text-muted)]">
+                No token activity recorded in this window yet. Start a conversation to populate charts.
               </div>
-              <Badge tone="brand">
-                <BarChart3 className="h-3 w-3" />
-                Live Metrics
-              </Badge>
-            </CardHeader>
-            <CardBody className="space-y-3">
-              {!summary?.daily.length ? (
-                <div className="py-10 text-center text-xs text-[var(--text-muted)]">
-                  No token activity recorded in this window yet. Start a conversation to populate charts.
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {summary.daily.slice(-10).map((d) => {
-                    const total = d.input_tokens + d.output_tokens;
-                    const pct = Math.max(4, Math.round((total / maxDailyTokens) * 100));
-                    return (
-                      <div key={d.date} className="space-y-1 text-xs">
-                        <div className="flex justify-between">
-                          <span className="font-mono text-[var(--text-heading)]">{d.date}</span>
-                          <span className="text-[var(--text-muted)] tabular-nums">
-                            {total.toLocaleString()} tok · ${Number(d.estimated_cost_usd).toFixed(4)}
-                          </span>
-                        </div>
-                        <div className="h-2 rounded-full bg-[var(--bg-track)] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[var(--brand-primary)] transition-all"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
+            ) : (
+              <div className="space-y-3">
+                {summary.daily.slice(-10).map((d) => {
+                  const total = d.input_tokens + d.output_tokens;
+                  const pct = Math.max(4, Math.round((total / maxDailyTokens) * 100));
+                  return (
+                    <div key={d.date} className="space-y-1 text-xs">
+                      <div className="flex justify-between">
+                        <span className="font-mono text-[var(--text-heading)]">{d.date}</span>
+                        <span className="text-[var(--text-muted)] tabular-nums">
+                          {total.toLocaleString()} tok · ${Number(d.estimated_cost_usd).toFixed(4)}
+                        </span>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardBody>
-          </Card>
+                      <div className="h-2 rounded-full bg-[var(--bg-track)] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[var(--brand-primary)] transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardBody>
+        </Card>
 
-          <SummaryCard
-            highlightLabel="Living Memory"
-            highlightValue={memory ? `Version ${memory.version}` : "Ready"}
-            details={[
-              { label: "Chat Citations", value: citationMatches.length },
-              { label: "KB Documents", value: kbDocs.length },
-              { label: "Active Providers", value: enabledProviders },
-              { label: "MCP Servers", value: mcpServers.length },
-            ]}
-            footer={
-              <Button
-                variant="secondary"
-                size="sm"
-                className="w-full"
-                leftIcon={<Brain className="h-3.5 w-3.5 text-[var(--brand-text)]" />}
-                onClick={() => navigate("/memory")}
-              >
-                Open Memory &amp; Knowledge
-              </Button>
-            }
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Living Memory"
+            value={memory ? `v${memory.version}` : "Ready"}
+            icon={<Brain className="h-4.5 w-4.5" />}
+            tone="success"
+          />
+          <StatCard
+            label="Chat Citations"
+            value={citationMatches.length}
+            icon={<MessageSquare className="h-4.5 w-4.5" />}
+            tone="brand"
+          />
+          <StatCard
+            label="Active Providers"
+            value={enabledProviders}
+            icon={<KeyRound className="h-4.5 w-4.5" />}
+            tone="neutral"
+          />
+          <StatCard
+            label="MCP Servers"
+            value={mcpServers.length}
+            icon={<Activity className="h-4.5 w-4.5" />}
+            tone="warning"
           />
         </div>
 

@@ -20,7 +20,7 @@ export function ModelSelector({
   const options = enabled.flatMap(({ provider: p, models }) =>
     models.map((m) => ({
       value: `${p.id}::${m}`,
-      label: `${p.label} · ${m}`,
+      label: m,
     }))
   );
 
@@ -38,11 +38,12 @@ export function ModelSelector({
       : options[0].value;
 
   return (
-    <div className="min-w-64 max-w-96">
+    <div className="min-w-0 max-w-64 sm:max-w-72">
       <Select
         pill
         options={options}
         value={currentVal}
+        className="!h-8 !border-[var(--brand-text)]/20 !bg-[var(--model-pill-bg)] hover:!bg-[var(--model-pill-hover)] !px-3 !text-xs font-medium"
         onChange={(e) => {
           const [pid, mid] = e.target.value.split("::");
           if (pid && mid) onChange(pid, mid);

@@ -2,27 +2,31 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import {
+  ArrowDown,
+  Bot,
   Check,
   ChevronLeft,
   ChevronRight,
+  Code2,
   Copy,
   Edit3,
   FileCode2,
+  GitBranch,
+  Globe,
   MessageSquarePlus,
   Pin,
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import {
-  Avatar,
   Badge,
   BrandLogo,
   Button,
   ChatComposer,
   ConfirmDialog,
-  EmptyState,
   IconButton,
   Input,
   Modal,
@@ -36,9 +40,8 @@ import { ArtifactDrawer } from "@/components/shared/ArtifactDrawer";
 import { AttachmentChip } from "@/components/shared/AttachmentChip";
 import { MarkdownRenderer } from "@/components/shared/MarkdownRenderer";
 import { ModelSelector } from "@/components/shared/ModelSelector";
-import { ThinkingBlock } from "@/components/shared/ThinkingBlock";
+import { ToolActivityGroup } from "@/components/shared/ToolActivityGroup";
 import { ToolApprovalCard, type PendingApproval } from "@/components/shared/ToolApprovalCard";
-import { ToolCallCard } from "@/components/shared/ToolCallCard";
 import { apiFetch, authorizedFetchRaw } from "@/lib/api";
 import { getProviderDefaultModel, getProviderEnabledModels } from "@/lib/providerModels";
 import { streamSsePost } from "@/lib/sse";
@@ -97,6 +100,21 @@ export function ChatPage() {
   const [deleteChatTarget, setDeleteChatTarget] = useState<Chat | null>(null);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const [showScrollDown, setShowScrollDown] = useState(false);
+
+  const firstName = account?.display_name?.trim().split(/\s+/)[0] || "there";
+
+  const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
+    bottomRef.current?.scrollIntoView({ behavior });
+  };
+
+  const handleStreamScroll = () => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollDown(distanceFromBottom > 160);
+  };
 
   const { data: providers = [] } = useQuery({
     queryKey: ["providers"],
@@ -159,8 +177,14 @@ export function ChatPage() {
   }, [chatDetail?.chat.id, chatDetail?.chat.system_prompt_override]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [chatDetail?.messages.length, pendingUserMessage, streamingText, streamingThinking]);
+    setShowScrollDown(false);
+  }, [chatId]);
+
+  useEffect(() => {
+    if (!showScrollDown) {
+      bottomRef.current?.scrollIntoView({ behavior: isStreaming ? "auto" : "smooth" });
+    }
+  }, [chatDetail?.messages.length, pendingUserMessage, streamingText, streamingThinking, isStreaming, showScrollDown]);
 
   const deleteChatMutation = useMutation({
     mutationFn: (id: string) => apiFetch(`/chats/${id}`, { method: "DELETE" }),
@@ -426,6 +450,7 @@ export function ChatPage() {
     setComposerText("");
     setPendingAttachments([]);
     setEditingParentId(null);
+    setShowScrollDown(false);
     if (!parentId) {
       setPendingUserMessage({
         id: `optimistic-${Date.now()}`,
@@ -484,20 +509,20 @@ export function ChatPage() {
         className={`group flex gap-3.5 ${isUser ? "justify-end" : "justify-start items-start"}`}
       >
         {!isUser && (
-          <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-soft)] p-1.5">
+          <div className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] p-1.5">
             <BrandLogo
               variant="mark"
-              strokeColor="var(--brand-primary)"
-              accentColor="var(--accent-green)"
+              strokeColor="var(--brand-text)"
+              accentColor="var(--accent-success)"
               className="!h-full !w-full"
             />
           </div>
         )}
 
         <div
-          className={`flex flex-col gap-1.5 ${
+          className={`flex flex-col ${
             isUser
-              ? "max-w-[78%] items-end"
+              ? "max-w-[78%] items-end gap-1.5"
               : "flex-1 min-w-0 items-start gap-2.5"
           }`}
         >
@@ -515,19 +540,17 @@ export function ChatPage() {
                   ))}
                 </div>
               )}
-              <div className="rounded-[20px] rounded-br-sm bg-[var(--brand-primary)] px-4 py-2.5 text-white shadow-[var(--shadow-sm)]">
-                <p className="whitespace-pre-wrap text-[14.5px] leading-relaxed">{msg.content}</p>
+              <div className="rounded-[24px] rounded-tr-[6px] bg-[var(--user-bubble-bg)] px-4.5 py-3 text-[var(--user-bubble-fg)] shadow-[var(--shadow-sm)]">
+                <p className="whitespace-pre-wrap text-[15px] leading-[1.6]">{msg.content}</p>
               </div>
             </>
           ) : (
             <>
               {(msg.reasoning_content || msg.tool_calls.length > 0) && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {msg.reasoning_content && <ThinkingBlock content={msg.reasoning_content} />}
-                  {msg.tool_calls.map((tc) => (
-                    <ToolCallCard key={tc.id} tool={tc} />
-                  ))}
-                </div>
+                <ToolActivityGroup
+                  reasoning={msg.reasoning_content ?? undefined}
+                  tools={msg.tool_calls}
+                />
               )}
               <div className="w-full">
                 <MarkdownRenderer content={msg.content} onOpenArtifact={setActiveArtifact} />
@@ -553,11 +576,11 @@ export function ChatPage() {
           {/* Message Footer Controls & Branch Switcher */}
           <div
             className={`flex w-full items-center gap-1.5 text-[11px] text-[var(--text-muted)] ${
-              isUser ? "justify-end pr-0.5" : "justify-between pt-0.5"
+              isUser ? "justify-end pr-1" : "justify-between pt-0.5"
             }`}
           >
             {hasBranches && (
-              <div className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-0.5 shadow-[var(--shadow-sm)]">
+              <div className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-0.5">
                 <IconButton
                   label="Previous branch"
                   size="sm"
@@ -580,13 +603,19 @@ export function ChatPage() {
               </div>
             )}
 
-            <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
+            <div
+              className={`flex items-center gap-0.5 transition-opacity ${
+                isLastMessage && !isUser
+                  ? "opacity-90"
+                  : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+              }`}
+            >
               <IconButton
                 label="Copy message"
                 size="sm"
                 icon={
                   copiedMsgId === msg.id ? (
-                    <Check className="h-3.5 w-3.5 text-[var(--accent-green)]" />
+                    <Check className="h-3.5 w-3.5 text-[var(--accent-success)]" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" />
                   )
@@ -632,7 +661,7 @@ export function ChatPage() {
               )}
               {msg.output_tokens > 0 && (
                 <span className="ml-2 text-[11px] text-[var(--text-placeholder)] tabular-nums">
-                  {(msg.input_tokens + msg.output_tokens).toLocaleString()} tokens
+                  {(msg.input_tokens + msg.output_tokens).toLocaleString()} tok
                   {msg.latency_ms > 0
                     ? ` · ${
                         msg.latency_ms >= 1000
@@ -645,8 +674,6 @@ export function ChatPage() {
             </div>
           </div>
         </div>
-
-        {isUser && <Avatar name={account?.display_name ?? "Me"} size="sm" />}
       </div>
     );
   };
@@ -660,10 +687,10 @@ export function ChatPage() {
       <div
         key={c.id}
         onClick={() => navigate(`/chat/${c.id}`)}
-        className={`group flex h-9.5 items-center justify-between gap-2 rounded-lg px-2.5 text-[12.5px] cursor-pointer transition-colors ${
+        className={`group flex h-9 items-center justify-between gap-2 rounded-full px-3 text-[12.5px] cursor-pointer transition-colors ${
           active
             ? "bg-[var(--brand-soft)] font-medium text-[var(--brand-text)]"
-            : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-heading)]"
+            : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/70 hover:text-[var(--text-heading)]"
         }`}
       >
         <span className="truncate flex-1">{c.title}</span>
@@ -675,7 +702,7 @@ export function ChatPage() {
             label={c.is_pinned ? "Unpin" : "Pin"}
             size="sm"
             className="!h-6 !w-6"
-            icon={<Pin className="h-3 w-3" />}
+            icon={<Pin className={`h-3 w-3 ${c.is_pinned ? "fill-current text-[var(--brand-text)]" : ""}`} />}
             onClick={() => pinChatMutation.mutate({ id: c.id, is_pinned: !c.is_pinned })}
           />
           <IconButton
@@ -691,11 +718,42 @@ export function ChatPage() {
     );
   };
 
+  const STARTER_PROMPTS = [
+    {
+      icon: <Globe className="h-4 w-4 text-[var(--kpi-blue-fg)]" />,
+      title: "Research a topic",
+      prompt: "Search the web and give me a structured summary with sources about ",
+    },
+    {
+      icon: <Code2 className="h-4 w-4 text-[var(--kpi-teal-fg)]" />,
+      title: "Write & debug code",
+      prompt: "Help me review, debug, and optimize this code snippet:\n\n",
+    },
+    {
+      icon: <GitBranch className="h-4 w-4 text-[var(--kpi-orange-fg)]" />,
+      title: "Create a diagram",
+      prompt: "Create a clean Mermaid architecture diagram showing ",
+    },
+    {
+      icon: <Sparkles className="h-4 w-4 text-[var(--kpi-cyan-fg)]" />,
+      title: "Explain simply",
+      prompt: "Explain clearly with examples and key takeaways: ",
+    },
+  ];
+
+  const activeAgent = agents.find((a) => a.id === selectedAgentId);
+  const activeAgentLabel = activeAgent?.name ?? "Default Assistant";
+
+  const isEmptyChat =
+    (!chatId || (chatDetail?.messages.length ?? 0) === 0) &&
+    !pendingUserMessage &&
+    !(chatId && detailLoading);
+
   return (
     <div className="flex h-full w-full overflow-hidden">
-      {/* Inner Conversation List matching sample .inner-sidebar */}
-      <aside className="hidden md:flex w-[264px] shrink-0 flex-col border-r border-[var(--border-inner)] bg-[var(--bg-surface)]">
-        <div className="p-3.5 space-y-2.5 border-b border-[var(--border-subtle)]">
+      {/* Calm Gemini-style Inner Conversation Sidebar */}
+      <aside className="hidden md:flex w-[264px] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--chat-sidebar-bg)]">
+        <div className="p-3.5 space-y-2.5">
           <Button
             className="w-full"
             leftIcon={<MessageSquarePlus className="h-4 w-4" />}
@@ -708,19 +766,20 @@ export function ChatPage() {
           </Button>
           <Input
             pill
-            placeholder="Search conversations..."
+            placeholder="Search chats..."
             leftAdornment={<Search className="h-3.5 w-3.5" />}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            className="!h-8.5 !text-xs"
           />
         </div>
 
-        <div className="flex-1 overflow-y-auto px-2.5 py-2">
+        <div className="flex-1 overflow-y-auto px-2.5 pb-3 pt-1">
           {chatsLoading ? (
             <div className="space-y-2 p-1">
-              <Skeleton className="h-9" />
-              <Skeleton className="h-9" />
-              <Skeleton className="h-9" />
+              <Skeleton className="h-8.5 rounded-full" />
+              <Skeleton className="h-8.5 rounded-full" />
+              <Skeleton className="h-8.5 rounded-full" />
             </div>
           ) : chats.length === 0 ? (
             <p className="p-6 text-center text-xs text-[var(--text-muted)]">
@@ -730,7 +789,7 @@ export function ChatPage() {
             <div className="space-y-3">
               {pinnedChats.length > 0 && (
                 <div className="space-y-0.5">
-                  <p className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-placeholder)]">
+                  <p className="px-3 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-placeholder)]">
                     Pinned
                   </p>
                   {pinnedChats.map(renderChatRow)}
@@ -738,11 +797,9 @@ export function ChatPage() {
               )}
               {recentChats.length > 0 && (
                 <div className="space-y-0.5">
-                  {pinnedChats.length > 0 && (
-                    <p className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-placeholder)]">
-                      Recent
-                    </p>
-                  )}
+                  <p className="px-3 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-placeholder)]">
+                    Recent
+                  </p>
                   {recentChats.map(renderChatRow)}
                 </div>
               )}
@@ -751,66 +808,108 @@ export function ChatPage() {
         </div>
       </aside>
 
-      {/* Main Conversation Column */}
-      <div className="flex flex-1 min-w-0 flex-col h-full bg-[var(--bg-canvas)]">
-        {/* Sample .section-header Top Bar */}
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-header)] bg-[var(--bg-surface)] px-5 py-2.5">
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <ModelSelector
-              providers={providers}
-              providerId={selectedProviderId}
-              modelId={selectedModelId}
-              onChange={(pid, mid) => {
-                setSelectedProviderId(pid);
-                setSelectedModelId(mid);
-              }}
-            />
-            {agents.length > 0 && (
-              <div className="min-w-44">
-                <Select
-                  pill
-                  options={[
-                    { value: "", label: "Default Assistant" },
-                    ...agents.map((a) => ({
-                      value: a.id,
-                      label: a.name,
-                    })),
-                  ]}
-                  value={selectedAgentId}
-                  onChange={(e) => setSelectedAgentId(e.target.value)}
-                />
-              </div>
+      {/* Main Gemini-Style Conversation Column */}
+      <div className="relative flex flex-1 min-w-0 flex-col h-full bg-[var(--chat-bg)]">
+        {/* Clean Airy Top Bar */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--chat-bg)]/90 px-4 backdrop-blur-md">
+          <div className="flex items-center gap-2 min-w-0">
+            {chatId ? (
+              <Badge tone="neutral" className="!py-1 !px-3 !text-xs">
+                <Bot className="h-3.5 w-3.5 text-[var(--brand-text)]" />
+                <span className="truncate max-w-56">{activeAgentLabel}</span>
+              </Badge>
+            ) : (
+              agents.length > 0 && (
+                <div className="min-w-40 max-w-56">
+                  <Select
+                    pill
+                    options={[
+                      { value: "", label: "Default Assistant" },
+                      ...agents.map((a) => ({
+                        value: a.id,
+                        label: a.name,
+                      })),
+                    ]}
+                    value={selectedAgentId}
+                    onChange={(e) => setSelectedAgentId(e.target.value)}
+                    className="!h-8.5 !border-transparent !bg-transparent hover:!bg-[var(--bg-hover)] !px-3 !text-[13px] font-medium"
+                  />
+                </div>
+              )
             )}
             {chatDetail?.chat.system_prompt_override && (
-              <Badge tone="brand">Custom Prompt Active</Badge>
+              <Badge tone="brand">Custom Prompt</Badge>
             )}
           </div>
           {chatId && (
             <Button
-              variant="secondary"
+              variant="ghost"
               size="sm"
               leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
               onClick={() => setPromptModalOpen(true)}
             >
-              Chat Instructions
+              Instructions
             </Button>
           )}
         </header>
 
-        {/* Message Stream */}
-        <div className="flex-1 overflow-y-auto px-5 py-6">
-          <div className={`mx-auto ${widthClass} space-y-5`}>
+        {/* Scrollable Message Stream */}
+        <div
+          ref={scrollerRef}
+          onScroll={handleStreamScroll}
+          className="flex-1 overflow-y-auto px-5 pt-6 pb-8"
+        >
+          <div className={`mx-auto ${widthClass} space-y-7 ${isEmptyChat ? "flex min-h-full flex-col justify-center pb-12" : ""}`}>
             {chatId && detailLoading && !pendingUserMessage ? (
-              <div className="space-y-4">
-                <Skeleton className="h-16" />
-                <Skeleton className="h-28" />
+              <div className="space-y-5">
+                <Skeleton className="h-14 w-2/3 ml-auto rounded-[24px]" />
+                <Skeleton className="h-28 rounded-2xl" />
               </div>
-            ) : (!chatId || (chatDetail?.messages.length ?? 0) === 0) && !pendingUserMessage ? (
-              <EmptyState
-                icon={<MessageSquarePlus className="h-7 w-7" />}
-                title="Start a private conversation"
-                description="Your messages, attachments, memory citations, and provider keys stay isolated to your account. Attach images, audio, PDFs, DOCX, PPTX, or spreadsheets."
-              />
+            ) : isEmptyChat ? (
+              <div className="space-y-8 text-center">
+                <div className="space-y-2.5">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--brand-soft)] p-2.5">
+                    <BrandLogo
+                      variant="mark"
+                      strokeColor="var(--brand-text)"
+                      accentColor="var(--accent-success)"
+                      className="!h-full !w-full"
+                    />
+                  </div>
+                  <h1 className="text-[28px] font-semibold tracking-tight text-[var(--text-heading)]">
+                    Hello, {firstName}
+                  </h1>
+                  <p className="mx-auto max-w-md text-sm text-[var(--text-muted)]">
+                    Ask anything, attach documents or images, search the web, or generate diagrams — privately isolated to your account.
+                  </p>
+                </div>
+
+                <div className="mx-auto grid max-w-2xl grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {STARTER_PROMPTS.map((item) => (
+                    <Button
+                      key={item.title}
+                      variant="secondary"
+                      pill={false}
+                      onClick={() => setComposerText(item.prompt)}
+                      className="!h-auto !justify-start !rounded-2xl !border-[var(--border-subtle)] !bg-[var(--composer-bg)] !px-4 !py-3 !text-left hover:!bg-[var(--bg-hover)]"
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                          {item.icon}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-[13px] font-medium text-[var(--text-heading)]">
+                            {item.title}
+                          </span>
+                          <span className="block truncate text-[11.5px] font-normal text-[var(--text-muted)]">
+                            {item.prompt.trim()}
+                          </span>
+                        </span>
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+              </div>
             ) : (
               chatDetail?.messages.map(renderMessage)
             )}
@@ -833,34 +932,32 @@ export function ChatPage() {
                         ))}
                       </div>
                     )}
-                    <div className="rounded-[20px] rounded-br-sm bg-[var(--brand-primary)] px-4 py-2.5 text-white shadow-[var(--shadow-sm)]">
-                      <p className="whitespace-pre-wrap text-[14.5px] leading-relaxed">
+                    <div className="rounded-[24px] rounded-tr-[6px] bg-[var(--user-bubble-bg)] px-4.5 py-3 text-[var(--user-bubble-fg)] shadow-[var(--shadow-sm)]">
+                      <p className="whitespace-pre-wrap text-[15px] leading-[1.6]">
                         {pendingUserMessage.content}
                       </p>
                     </div>
                   </div>
-                  <Avatar name={account?.display_name ?? "Me"} size="sm" />
                 </div>
               )}
 
             {isStreaming && (
               <div className="flex gap-3.5 justify-start items-start">
-                <div className="pmc-thinking-halo mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-soft)] p-1.5">
+                <div className="pmc-thinking-halo mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--brand-soft)] p-1.5">
                   <BrandLogo
                     variant="mark"
-                    strokeColor="var(--brand-primary)"
-                    accentColor="var(--accent-green)"
+                    strokeColor="var(--brand-text)"
+                    accentColor="var(--accent-success)"
                     className="!h-full !w-full"
                   />
                 </div>
                 <div className="flex-1 min-w-0 flex flex-col gap-2.5">
                   {(streamingThinking || streamingTools.length > 0) && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {streamingThinking && <ThinkingBlock content={streamingThinking} streaming />}
-                      {streamingTools.map((tc) => (
-                        <ToolCallCard key={tc.id} tool={tc} />
-                      ))}
-                    </div>
+                    <ToolActivityGroup
+                      reasoning={streamingThinking}
+                      tools={streamingTools}
+                      streaming
+                    />
                   )}
                   <div className="w-full">
                     {streamingText ? (
@@ -908,12 +1005,30 @@ export function ChatPage() {
                 onDecision={(ok) => void handleApprovalDecision(ok)}
               />
             )}
-            <div ref={bottomRef} />
+            <div ref={bottomRef} className="h-1" />
           </div>
         </div>
 
-        {/* Floating Gemini-Style Multimodal Composer */}
-        <footer className="bg-[var(--bg-canvas)] px-5 pt-2 pb-4">
+        {/* Scroll-to-bottom Floating Control */}
+        {showScrollDown && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-[132px] z-10 flex justify-center">
+            <IconButton
+              label="Scroll to bottom"
+              variant="secondary"
+              size="sm"
+              icon={<ArrowDown className="h-4 w-4" />}
+              onClick={() => scrollToBottom("smooth")}
+              className="pointer-events-auto !h-8.5 !w-8.5 !bg-[var(--bg-elevated)] !border-[var(--border-subtle)] shadow-[var(--shadow-md)] hover:!bg-[var(--bg-hover)]"
+            />
+          </div>
+        )}
+
+        {/* Grounded Bottom Dock with Soft Fade Gradient */}
+        <footer className="relative shrink-0 bg-[var(--chat-bg)] px-5 pt-2 pb-3">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-[var(--chat-bg)] to-transparent"
+          />
           <ChatComposer
             maxWidthClass={widthClass}
             value={composerText}
@@ -922,10 +1037,21 @@ export function ChatPage() {
             onStop={() => abortRef.current?.abort()}
             onFilesSelected={(files) => void handleUploadFiles(files)}
             onKeyDown={onComposerKeyDown}
-            placeholder="Ask agent anything.."
+            placeholder="Ask anything"
             isStreaming={isStreaming}
             uploading={uploading}
             canSend={Boolean(composerText.trim()) || pendingAttachments.length > 0}
+            leftExtras={
+              <ModelSelector
+                providers={providers}
+                providerId={selectedProviderId}
+                modelId={selectedModelId}
+                onChange={(pid, mid) => {
+                  setSelectedProviderId(pid);
+                  setSelectedModelId(mid);
+                }}
+              />
+            }
             banner={
               editingParentId !== null ? (
                 <div className="flex items-center justify-between rounded-xl bg-[var(--brand-soft)] px-3.5 py-2 text-xs text-[var(--brand-text)]">

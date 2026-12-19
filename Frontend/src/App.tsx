@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/shared/AppShell";
@@ -24,6 +24,21 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function GuestOnlyRoute({
+  children,
+  preserveSubmitRedirect = false,
+}: {
+  children: React.ReactNode;
+  preserveSubmitRedirect?: boolean;
+}) {
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const [wasAuthenticatedOnMount] = useState(() => Boolean(useAuthStore.getState().accessToken));
+  if (preserveSubmitRedirect ? wasAuthenticatedOnMount : accessToken) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <>{children}</>;
+}
+
 export function App() {
   const displayName = useAuthStore((s) => s.account?.display_name);
 
@@ -35,8 +50,22 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
+          <Route
+            path="/login"
+            element={
+              <GuestOnlyRoute>
+                <LoginPage />
+              </GuestOnlyRoute>
+            }
+          />
+          <Route
+            path="/register"
+            element={
+              <GuestOnlyRoute preserveSubmitRedirect>
+                <RegisterPage />
+              </GuestOnlyRoute>
+            }
+          />
           <Route
             path="/dashboard"
             element={

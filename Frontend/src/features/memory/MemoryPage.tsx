@@ -1,6 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Brain, ExternalLink, FileText, Save, Search } from "lucide-react";
+import {
+  AlignLeft,
+  BookOpen,
+  Brain,
+  Calendar,
+  Database,
+  ExternalLink,
+  FileText,
+  History,
+  Layers,
+  MessageSquare,
+  Pencil,
+  Save,
+  Search,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   Badge,
@@ -15,7 +31,7 @@ import {
   Input,
   PageHeader,
   Skeleton,
-  SummaryCard,
+  StatCard,
   Textarea,
   toast,
 } from "@/components/ui";
@@ -27,12 +43,21 @@ type MemoryTab = "memory" | "knowledge";
 
 const CHAT_CITATION_RE = /\[chat:([0-9a-fA-F-]{36})([^\]]*)\]/g;
 
+function parseCitationMeta(chatId: string, tail: string): { title: string; date?: string } {
+  const titleMatch = /"([^"]+)"/.exec(tail);
+  const dateMatch = /\b(\d{4}-\d{2}-\d{2})\b/.exec(tail);
+  return {
+    title: titleMatch?.[1]?.trim() || `Conversation ${chatId.slice(0, 8)}`,
+    date: dateMatch?.[1],
+  };
+}
+
 export function MemoryPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [tab, setTab] = useState<MemoryTab>("memory");
   const [draft, setDraft] = useState("");
-  const [previewMode, setPreviewMode] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
 
   const [ragQuery, setRagQuery] = useState("");
   const [ragHits, setRagHits] = useState<KnowledgeSearchHit[]>([]);
@@ -59,6 +84,7 @@ export function MemoryPage() {
       }),
     onSuccess: (updated) => {
       qc.setQueryData(["memory"], updated);
+      setIsEditing(false);
       toast.success("Living memory saved", `Version ${updated.version}`);
     },
   });
@@ -72,10 +98,35 @@ export function MemoryPage() {
     setRagHits(hits);
   };
 
-  const citations = Array.from(draft.matchAll(CHAT_CITATION_RE)).map((m) => ({
-    chatId: m[1],
-    label: m[0],
-  }));
+  const { rawCitationCount, uniqueCitations } = useMemo(() => {
+    const matches = Array.from(draft.matchAll(CHAT_CITATION_RE));
+    const map = new Map<string, { chatId: string; title: string; date?: string; count: number }>();
+    for (const m of matches) {
+      const chatId = m[1];
+      const meta = parseCitationMeta(chatId, m[2] ?? "");
+      const existing = map.get(chatId);
+      if (existing) {
+        existing.count += 1;
+        if (existing.title.startsWith("Conversation ") && !meta.title.startsWith("Conversation ")) {
+          existing.title = meta.title;
+        }
+        if (!existing.date && meta.date) {
+          existing.date = meta.date;
+        }
+      } else {
+        map.set(chatId, { chatId, title: meta.title, date: meta.date, count: 1 });
+      }
+    }
+    return {
+      rawCitationCount: matches.length,
+      uniqueCitations: Array.from(map.values()),
+    };
+  }, [draft]);
+
+  const handleCancelEdit = () => {
+    setDraft(memory?.content_md ?? "");
+    setIsEditing(false);
+  };
 
   return (
     <InnerSidebarLayout
@@ -89,7 +140,7 @@ export function MemoryPage() {
             {
               id: "memory",
               label: "Living Memory",
-              badge: citations.length > 0 ? citations.length : undefined,
+              badge: rawCitationCount > 0 ? rawCitationCount : undefined,
               icon: <Brain className="h-4 w-4" />,
             },
           ],
@@ -113,81 +164,170 @@ export function MemoryPage() {
             title="Living Memory"
             subtitle="Distilled Markdown memory across conversations with clickable [chat:uuid] citations."
             actions={
-              <>
-                <Button variant="secondary" size="sm" onClick={() => setPreviewMode((v) => !v)}>
-                  {previewMode ? "Edit Markdown" : "Preview"}
-                </Button>
+              isEditing ? (
+                <>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    leftIcon={<X className="h-3.5 w-3.5" />}
+                    disabled={saveMutation.isPending}
+                    onClick={handleCancelEdit}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    leftIcon={<Save className="h-3.5 w-3.5" />}
+                    loading={saveMutation.isPending}
+                    onClick={() => saveMutation.mutate()}
+                  >
+                    Save Memory
+                  </Button>
+                </>
+              ) : (
                 <Button
+                  variant="secondary"
                   size="sm"
-                  leftIcon={<Save className="h-3.5 w-3.5" />}
-                  loading={saveMutation.isPending}
-                  onClick={() => saveMutation.mutate()}
+                  leftIcon={<Pencil className="h-3.5 w-3.5" />}
+                  disabled={isLoading}
+                  onClick={() => setIsEditing(true)}
                 >
-                  Save Memory
+                  Edit Raw
                 </Button>
-              </>
+              )
             }
           />
 
-          <div className="p-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_290px] items-start">
+          <div className="p-6 space-y-5">
+            {/* Minimal KPI Stat Row (Dashboard-style) */}
+            {isLoading ? (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <Skeleton className="h-20" />
+                <Skeleton className="h-20" />
+                <Skeleton className="h-20" />
+                <Skeleton className="h-20" />
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <StatCard
+                  label="Memory Version"
+                  value={memory ? `v${memory.version}` : "—"}
+                  icon={<History className="h-4.5 w-4.5" />}
+                  tone="success"
+                />
+                <StatCard
+                  label="Citations"
+                  value={rawCitationCount}
+                  icon={<MessageSquare className="h-4.5 w-4.5" />}
+                  tone="brand"
+                />
+                <StatCard
+                  label="Characters"
+                  value={draft.length.toLocaleString()}
+                  icon={<AlignLeft className="h-4.5 w-4.5" />}
+                  tone="neutral"
+                />
+                <StatCard
+                  label="Last Updated"
+                  value={memory ? new Date(memory.updated_at).toLocaleDateString() : "—"}
+                  icon={<Calendar className="h-4.5 w-4.5" />}
+                  tone="warning"
+                />
+              </div>
+            )}
+
+            {/* Main Living Memory Document */}
             <Card className="min-w-0">
               <CardHeader>
                 <div>
-                  <CardTitle>Primary Account Memory (Markdown)</CardTitle>
+                  <CardTitle>Primary Account Memory</CardTitle>
                   <CardDescription>
-                    Updated automatically from chats and searchable on demand by your assistants.
+                    {isEditing
+                      ? "Editing raw Markdown. Changes are saved to your account memory."
+                      : "Read-only preview. Updated automatically from chats and searchable by your assistants."}
                   </CardDescription>
                 </div>
+                <Badge tone={isEditing ? "warning" : "neutral"}>
+                  {isEditing ? "Raw Edit" : "Read-only"}
+                </Badge>
               </CardHeader>
               <CardBody>
                 {isLoading ? (
                   <Skeleton className="h-80" />
-                ) : previewMode ? (
-                  <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 p-5">
+                ) : isEditing ? (
+                  <Textarea
+                    rows={18}
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    className="font-mono text-[13px] leading-relaxed"
+                  />
+                ) : draft.trim() ? (
+                  <div className="px-1 py-1">
                     <MarkdownRenderer content={draft} />
                   </div>
                 ) : (
-                  <Textarea rows={18} value={draft} onChange={(e) => setDraft(e.target.value)} />
+                  <EmptyState
+                    icon={<Brain className="h-6 w-6" />}
+                    title="No memory saved yet"
+                    description="Your assistants will distill preferences and key facts here automatically, or click Edit Raw to add notes."
+                    action={
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        leftIcon={<Pencil className="h-3.5 w-3.5" />}
+                        onClick={() => setIsEditing(true)}
+                      >
+                        Add Memory Notes
+                      </Button>
+                    }
+                  />
                 )}
               </CardBody>
             </Card>
 
-            <div className="space-y-4">
-              <SummaryCard
-                highlightLabel="Memory Version"
-                highlightValue={memory ? `v${memory.version}` : "—"}
-                details={[
-                  { label: "Citations", value: citations.length },
-                  { label: "Characters", value: draft.length.toLocaleString() },
-                  {
-                    label: "Last Updated",
-                    value: memory ? new Date(memory.updated_at).toLocaleDateString() : "—",
-                  },
-                ]}
-              />
-
-              {citations.length > 0 && (
-                <Card>
-                  <CardHeader>
+            {/* Referenced Conversations Below Main Document */}
+            {uniqueCitations.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <div>
                     <CardTitle>Referenced Conversations</CardTitle>
-                  </CardHeader>
-                  <CardBody className="space-y-2">
-                    {citations.map((c, idx) => (
+                    <CardDescription>
+                      {uniqueCitations.length} unique source{" "}
+                      {uniqueCitations.length === 1 ? "chat" : "chats"} · {rawCitationCount}{" "}
+                      total {rawCitationCount === 1 ? "citation" : "citations"} inside your living
+                      memory.
+                    </CardDescription>
+                  </div>
+                  <Badge tone="brand">{uniqueCitations.length}</Badge>
+                </CardHeader>
+                <CardBody>
+                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {uniqueCitations.map((c) => (
                       <Button
-                        key={`${c.chatId}-${idx}`}
+                        key={c.chatId}
                         size="sm"
                         variant="secondary"
-                        className="w-full justify-between"
-                        rightIcon={<ExternalLink className="h-3 w-3" />}
+                        pill={false}
+                        className="w-full !h-auto !justify-between !rounded-xl !border-[var(--border-subtle)] !px-3.5 !py-2.5 !text-left"
+                        rightIcon={<ExternalLink className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />}
                         onClick={() => navigate(`/chat/${c.chatId}`)}
                       >
-                        <span className="truncate">{c.label}</span>
+                        <span className="min-w-0 flex-1 pr-2">
+                          <span className="block truncate text-xs font-medium text-[var(--text-heading)]">
+                            {c.title}
+                          </span>
+                          <span className="block truncate font-mono text-[10.5px] font-normal text-[var(--text-muted)]">
+                            {c.date ? `${c.date} · ` : ""}
+                            {c.chatId.slice(0, 8)}
+                            {c.count > 1 ? ` · ${c.count} refs` : ""}
+                          </span>
+                        </span>
                       </Button>
                     ))}
-                  </CardBody>
-                </Card>
-              )}
-            </div>
+                  </div>
+                </CardBody>
+              </Card>
+            )}
           </div>
         </div>
       ) : (
@@ -202,7 +342,34 @@ export function MemoryPage() {
             }
           />
 
-          <div className="p-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_290px] items-start">
+          <div className="p-6 space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard
+                label="Indexed Files"
+                value={docs.length}
+                icon={<FileText className="h-4.5 w-4.5" />}
+                tone="success"
+              />
+              <StatCard
+                label="Total Chunks"
+                value={docs.reduce((acc, d) => acc + d.chunk_count, 0)}
+                icon={<Layers className="h-4.5 w-4.5" />}
+                tone="brand"
+              />
+              <StatCard
+                label="Search Mode"
+                value="pgvector + FTS"
+                icon={<Database className="h-4.5 w-4.5" />}
+                tone="neutral"
+              />
+              <StatCard
+                label="Ranking"
+                value="RRF"
+                icon={<Sparkles className="h-4.5 w-4.5" />}
+                tone="warning"
+              />
+            </div>
+
             <Card className="min-w-0">
               <CardHeader>
                 <div>
@@ -257,30 +424,23 @@ export function MemoryPage() {
               </CardBody>
             </Card>
 
-            <div className="space-y-4">
-              <SummaryCard
-                highlightLabel="Indexed Files"
-                highlightValue={docs.length}
-                details={[
-                  {
-                    label: "Total Chunks",
-                    value: docs.reduce((acc, d) => acc + d.chunk_count, 0),
-                  },
-                  { label: "Search Mode", value: "pgvector + FTS" },
-                  { label: "Ranking", value: "RRF" },
-                ]}
-              />
-
-              {docs.length > 0 && (
-                <Card>
-                  <CardHeader>
+            {docs.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <div>
                     <CardTitle>Indexed Documents</CardTitle>
-                  </CardHeader>
-                  <CardBody className="space-y-2">
-                    {docs.slice(0, 8).map((doc) => (
+                    <CardDescription>
+                      Documents currently indexed for hybrid semantic and keyword retrieval.
+                    </CardDescription>
+                  </div>
+                  <Badge tone="brand">{docs.length}</Badge>
+                </CardHeader>
+                <CardBody>
+                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {docs.slice(0, 12).map((doc) => (
                       <div
                         key={doc.id}
-                        className="flex items-center justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-3 py-2 text-xs"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-3.5 py-2.5 text-xs"
                       >
                         <span className="flex items-center gap-2 min-w-0">
                           <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--brand-text)]" />
@@ -291,10 +451,10 @@ export function MemoryPage() {
                         <Badge tone="neutral">{doc.chunk_count}</Badge>
                       </div>
                     ))}
-                  </CardBody>
-                </Card>
-              )}
-            </div>
+                  </div>
+                </CardBody>
+              </Card>
+            )}
           </div>
         </div>
       )}

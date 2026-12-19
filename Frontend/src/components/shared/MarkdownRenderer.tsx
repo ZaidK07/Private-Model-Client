@@ -76,7 +76,7 @@ export function MarkdownRenderer({
   onOpenArtifact?: (artifact: ArtifactRecord) => void;
 }) {
   return (
-    <div className="text-[14.5px] leading-[1.7] text-[var(--text-primary)] break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
+    <div className="text-[15px] leading-[1.75] text-[var(--text-primary)] break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex]}
@@ -110,7 +110,7 @@ export function MarkdownRenderer({
             );
           },
           p({ children }) {
-            return <p className="my-2.5 leading-[1.7]">{children}</p>;
+            return <p className="my-3 leading-[1.75]">{children}</p>;
           },
           ul({ children }) {
             return (

@@ -44,7 +44,7 @@ export function ChatComposer({
   onStop,
   onFilesSelected,
   onKeyDown,
-  placeholder = "Ask agent anything..",
+  placeholder = "Ask anything",
   isStreaming = false,
   uploading = false,
   canSend,
@@ -140,14 +140,14 @@ export function ChatComposer({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`relative rounded-[26px] border px-4 pt-3.5 pb-2.5 transition-all ${
+        className={`relative rounded-[28px] border px-4 pt-3.5 pb-2.5 transition-all ${
           isDragging
-            ? "border-[var(--brand-primary)] bg-[var(--brand-soft)]/50 ring-2 ring-[var(--brand-primary)]/25 shadow-[var(--shadow-lg)]"
-            : "border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-md)] focus-within:border-[var(--brand-primary)]/45 focus-within:ring-2 focus-within:ring-[var(--brand-primary)]/10"
+            ? "border-[var(--brand-primary)] bg-[var(--brand-soft)]/60 ring-2 ring-[var(--brand-primary)]/25 shadow-[var(--shadow-lg)]"
+            : "border-[var(--composer-border)] bg-[var(--composer-bg)] shadow-[var(--composer-shadow)] focus-within:border-[var(--composer-focus-border)] focus-within:bg-[var(--composer-focus-bg)] focus-within:ring-3 focus-within:ring-[var(--brand-text)]/12"
         }`}
       >
         {isDragging && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[26px] bg-[var(--bg-surface)]/85 backdrop-blur-xs">
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[28px] bg-[var(--bg-elevated)]/90 backdrop-blur-xs">
             <span className="inline-flex items-center gap-2 rounded-full bg-[var(--brand-soft)] px-3.5 py-1.5 text-xs font-medium text-[var(--brand-text)]">
               <Upload className="h-3.5 w-3.5" />
               Drop files, images, or audio to attach
@@ -167,7 +167,7 @@ export function ChatComposer({
           onChange={(e) => onChange(e.target.value)}
           onPaste={handlePaste}
           onKeyDown={onKeyDown}
-          className="block w-full resize-none border-0 bg-transparent px-1 py-0.5 text-[14.5px] leading-6 text-[var(--text-primary)] placeholder:text-[var(--text-placeholder)] focus:outline-none max-h-48 overflow-y-auto"
+          className="block w-full resize-none border-0 bg-transparent px-1.5 py-0.5 text-[15px] leading-6 text-[var(--text-primary)] placeholder:text-[var(--text-placeholder)] focus:outline-none max-h-48 overflow-y-auto"
         />
 
         <div className="mt-2.5 flex items-center justify-between gap-2">
@@ -193,7 +193,7 @@ export function ChatComposer({
                         <Plus className="h-4 w-4" />
                       )
                     }
-                    className="!h-8 !px-2.5 !text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                    className="!h-8 !px-3 !text-xs !border !border-[var(--border-subtle)] !bg-[var(--composer-pill-bg)] !text-[var(--text-secondary)] hover:!bg-[var(--composer-pill-hover)] hover:!text-[var(--text-heading)]"
                   >
                     <span className="hidden sm:inline">Add files</span>
                     <Paperclip className="h-3.5 w-3.5 sm:hidden" />
@@ -205,10 +205,6 @@ export function ChatComposer({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden sm:inline text-[11px] text-[var(--text-placeholder)] select-none pr-1">
-              Shift+Enter for new line
-            </span>
-
             {isStreaming ? (
               <IconButton
                 label="Stop generating"
@@ -216,26 +212,30 @@ export function ChatComposer({
                 size="md"
                 icon={<Square className="h-3.5 w-3.5 fill-current" />}
                 onClick={onStop}
-                className="!rounded-full"
+                className="!h-9 !w-9 !rounded-full"
               />
             ) : (
               <IconButton
                 label="Send message"
-                variant={readyToSend && !uploading ? "primary" : "secondary"}
+                variant={readyToSend && !uploading ? "brand" : "secondary"}
                 size="md"
                 disabled={uploading || !readyToSend}
-                icon={<ArrowUp className="h-4 w-4 stroke-[2.25]" />}
+                icon={<ArrowUp className="h-4.5 w-4.5 stroke-[2.25]" />}
                 onClick={onSend}
-                className={`!rounded-full transition-all ${
+                className={`!h-9 !w-9 !rounded-full transition-all ${
                   !readyToSend || uploading
-                    ? "!border-transparent !bg-[var(--bg-subtle)] !text-[var(--text-placeholder)]"
-                    : ""
+                    ? "!border !border-[var(--border-subtle)] !bg-[var(--composer-pill-bg)] !text-[var(--text-placeholder)]"
+                    : "shadow-[var(--shadow-sm)]"
                 }`}
               />
             )}
           </div>
         </div>
       </div>
+
+      <p className="text-center text-[11px] text-[var(--text-placeholder)] select-none">
+        Enter to send · Shift+Enter for new line
+      </p>
     </div>
   );
 }

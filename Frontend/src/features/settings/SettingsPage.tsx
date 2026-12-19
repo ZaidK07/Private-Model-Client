@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  CheckCircle2,
+  Cpu,
   Globe,
   KeyRound,
   Pencil,
@@ -9,13 +11,13 @@ import {
   RefreshCw,
   Search,
   Shield,
+  ShieldCheck,
   Sparkles,
   Trash2,
   UserCog,
   X,
 } from "lucide-react";
 import {
-  Alert,
   Badge,
   Button,
   Card,
@@ -35,7 +37,7 @@ import {
   ResourceCard,
   Select,
   Skeleton,
-  SummaryCard,
+  StatCard,
   Switch,
   Textarea,
   toast,
@@ -359,7 +361,43 @@ function ProvidersSection() {
         }
       />
 
-      <div className="p-6 grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px] items-start">
+      <div className="p-6 space-y-5">
+        {isLoading ? (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Skeleton className="h-20" />
+            <Skeleton className="h-20" />
+            <Skeleton className="h-20" />
+            <Skeleton className="h-20" />
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              label="Enabled Models"
+              value={totalModels}
+              icon={<Cpu className="h-4.5 w-4.5" />}
+              tone="success"
+            />
+            <StatCard
+              label="Providers"
+              value={providers?.length ?? 0}
+              icon={<KeyRound className="h-4.5 w-4.5" />}
+              tone="brand"
+            />
+            <StatCard
+              label="Active"
+              value={enabledCount}
+              icon={<CheckCircle2 className="h-4.5 w-4.5" />}
+              tone="neutral"
+            />
+            <StatCard
+              label="Encryption"
+              value="AES-256-GCM"
+              icon={<ShieldCheck className="h-4.5 w-4.5" />}
+              tone="warning"
+            />
+          </div>
+        )}
+
         <div className="min-w-0">
           {isLoading ? (
             <div className="space-y-3">
@@ -455,16 +493,6 @@ function ProvidersSection() {
             </div>
           )}
         </div>
-
-        <SummaryCard
-          highlightLabel="Enabled Models"
-          highlightValue={totalModels}
-          details={[
-            { label: "Providers", value: providers?.length ?? 0 },
-            { label: "Active", value: enabledCount },
-            { label: "Encryption", value: "AES-256-GCM" },
-          ]}
-        />
       </div>
 
       <Modal
@@ -523,6 +551,7 @@ function ProvidersSection() {
                   : "API Key"
             }
             type="password"
+            autoComplete="new-password"
             placeholder={
               editingProvider
                 ? editingProvider.key_preview
@@ -827,7 +856,7 @@ function ToolsSettingsSection() {
                 <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-placeholder)]">
                   Web Search &amp; Page Extraction
                 </h4>
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-2 items-start">
                   <Select
                     label="Web Search Provider"
                     options={SEARCH_OPTIONS}
@@ -837,6 +866,7 @@ function ToolsSettingsSection() {
                   {activeSearch === "searxng" ? (
                     <Input
                       label="SearXNG Instance URL"
+                      autoComplete="off"
                       placeholder="https://search.yourdomain.com"
                       value={searxngUrl ?? settings.searxng_url ?? ""}
                       onChange={(e) => setSearxngUrl(e.target.value)}
@@ -845,14 +875,19 @@ function ToolsSettingsSection() {
                     <Input
                       label="Search API Key"
                       type="password"
+                      autoComplete="new-password"
                       placeholder={settings.search_key_preview ?? "Enter API key"}
                       value={searchApiKey}
                       onChange={(e) => setSearchApiKey(e.target.value)}
                     />
                   ) : (
-                    <Alert tone="info">
-                      DuckDuckGo requires no API key and works automatically as default fallback.
-                    </Alert>
+                    <Input
+                      label="Search API Key"
+                      disabled
+                      placeholder="No API key required (built-in default)"
+                      value=""
+                      readOnly
+                    />
                   )}
 
                   <Select
@@ -861,13 +896,22 @@ function ToolsSettingsSection() {
                     value={activeExt}
                     onChange={(e) => setExtractorProvider(e.target.value)}
                   />
-                  {activeExt && (
+                  {activeExt ? (
                     <Input
                       label="Extractor API Key"
                       type="password"
+                      autoComplete="new-password"
                       placeholder={settings.extractor_key_preview ?? "Enter API key"}
                       value={extractorApiKey}
                       onChange={(e) => setExtractorApiKey(e.target.value)}
+                    />
+                  ) : (
+                    <Input
+                      label="Extractor API Key"
+                      disabled
+                      placeholder="No API key required (built-in extraction)"
+                      value=""
+                      readOnly
                     />
                   )}
                 </div>
@@ -1441,6 +1485,7 @@ function McpServersSection() {
                 : "Authorization Header (optional, encrypted)"
             }
             type="password"
+            autoComplete="new-password"
             placeholder={editingMcp ? "Leave blank to keep existing header" : "Bearer ..."}
             value={authHeader}
             onChange={(e) => setAuthHeader(e.target.value)}

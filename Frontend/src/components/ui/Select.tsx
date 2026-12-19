@@ -86,7 +86,7 @@ export function Select({
     setCoords({
       top: flip ? rect.top - 6 : rect.bottom + 6,
       left: rect.left,
-      width: Math.max(rect.width, 200),
+      width: Math.min(Math.max(rect.width, 260), window.innerWidth - rect.left - 16),
       flip,
     });
   };

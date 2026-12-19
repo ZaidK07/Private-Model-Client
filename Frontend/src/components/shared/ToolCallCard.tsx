@@ -16,6 +16,7 @@ import {
   Youtube,
 } from "lucide-react";
 import { Badge, IconButton, Modal } from "@/components/ui";
+import { PayloadBlock } from "@/components/shared/PayloadBlock";
 import type { ToolCallRecord } from "@/types/api";
 
 const TOOL_LABELS: Record<string, { past: string; active: string }> = {
@@ -130,20 +131,10 @@ export function ToolCallCard({ tool }: { tool: ToolCallRecord }) {
             {statusBadge}
           </div>
 
-          <div>
-            <p className="mb-1.5 font-medium text-[var(--text-muted)]">Arguments</p>
-            <pre className="overflow-x-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 p-3 font-mono text-[11px] text-[var(--text-primary)]">
-              {JSON.stringify(tool.args ?? {}, null, 2)}
-            </pre>
-          </div>
+          <PayloadBlock label="Arguments" value={tool.args ?? {}} maxHeightClass="max-h-56" />
 
           {tool.output !== undefined && (
-            <div>
-              <p className="mb-1.5 font-medium text-[var(--text-muted)]">Output</p>
-              <pre className="max-h-72 overflow-auto rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 p-3 font-mono text-[11px] text-[var(--text-primary)] whitespace-pre-wrap break-words">
-                {tool.output}
-              </pre>
-            </div>
+            <PayloadBlock label="Output" value={tool.output} maxHeightClass="max-h-72" />
           )}
         </div>
       </Modal>

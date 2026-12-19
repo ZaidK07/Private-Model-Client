@@ -19,9 +19,12 @@ export interface StatCardProps {
 }
 
 export function StatCard({ label, value, icon, tone = "brand", hint }: StatCardProps) {
+  const valueStr = String(value);
+  const valueSizeClass = valueStr.length > 10 ? "text-[15px] leading-7" : "text-xl leading-7";
+
   return (
-    <Card hoverable>
-      <CardBody className="flex items-center gap-3.5 py-4">
+    <Card hoverable className="h-full">
+      <div className="flex h-full items-center gap-3 px-4 py-4">
         <div
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg shadow-[var(--shadow-sm)] ${ICON_TONE_CLASSES[tone]}`}
         >
@@ -29,12 +32,15 @@ export function StatCard({ label, value, icon, tone = "brand", hint }: StatCardP
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs text-[var(--text-muted)]">{label}</p>
-          <p className="truncate text-xl font-semibold text-[var(--text-heading)] tabular-nums">
+          <p
+            title={valueStr}
+            className={`truncate font-semibold text-[var(--text-heading)] tabular-nums ${valueSizeClass}`}
+          >
             {value}
           </p>
           {hint && <p className="truncate text-[11px] text-[var(--text-placeholder)]">{hint}</p>}
         </div>
-      </CardBody>
+      </div>
     </Card>
   );
 }
