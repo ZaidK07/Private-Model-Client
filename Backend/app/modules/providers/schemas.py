@@ -67,6 +67,7 @@ class ProviderConfigUpdate(BaseModel):
     models: list[str] | None = None
     custom_models: list[str] | None = None
     enabled_models: list[str] | None = None
+    model_display_names: dict[str, str] | None = None
     default_model: str | None = Field(default=None, max_length=160)
     is_default: bool | None = None
     is_enabled: bool | None = None
@@ -84,6 +85,7 @@ class ProviderConfigRead(BaseModel):
     models: list[str]
     custom_models: list[str]
     enabled_models: list[str]
+    model_display_names: dict[str, str] = Field(default_factory=dict)
     default_model: str | None
     active_models: list[str]
     is_default: bool
@@ -96,6 +98,10 @@ class ProviderConfigRead(BaseModel):
         models = list(row.models_json or [])  # type: ignore[attr-defined]
         custom_models = list(getattr(row, "custom_models_json", None) or [])
         enabled_models = list(getattr(row, "enabled_models_json", None) or [])
+        raw_names = getattr(row, "model_display_names_json", None) or {}
+        model_display_names = {
+            str(k): str(v) for k, v in raw_names.items() if k and v
+        } if isinstance(raw_names, dict) else {}
         default_model = getattr(row, "default_model", None)
         return cls(
             id=row.id,  # type: ignore[attr-defined]
@@ -107,6 +113,7 @@ class ProviderConfigRead(BaseModel):
             models=models,
             custom_models=custom_models,
             enabled_models=enabled_models,
+            model_display_names=model_display_names,
             default_model=default_model,
             active_models=resolve_active_models(
                 models, custom_models, enabled_models, default_model
@@ -170,4 +177,5 @@ class ToolSettingsUpdate(BaseModel):
 
 class DiscoveredModelsResponse(BaseModel):
     models: list[str]
+    display_names: dict[str, str] = Field(default_factory=dict)
     source: str

@@ -45,7 +45,12 @@ import {
   toast,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
-import { cleanModelIds, getProviderEnabledModels } from "@/lib/providerModels";
+import {
+  cleanModelIds,
+  formatModelDisplayName,
+  getProviderEnabledModels,
+  getUniqueModelDisplayMap,
+} from "@/lib/providerModels";
 import { useAuthStore } from "@/stores/authStore";
 import { useUiStore, type ChatWidthMode } from "@/stores/uiStore";
 import type {
@@ -188,6 +193,7 @@ function ProvidersSection() {
   const [modelFilter, setModelFilter] = useState("");
   const [isDefault, setIsDefault] = useState(false);
   const [modalSyncing, setModalSyncing] = useState(false);
+  const [modalDisplayNames, setModalDisplayNames] = useState<Record<string, string>>({});
 
   const { data: providers, isLoading } = useQuery({
     queryKey: ["providers"],
@@ -208,6 +214,7 @@ function ProvidersSection() {
     setDefaultModel("");
     setModelFilter("");
     setIsDefault(false);
+    setModalDisplayNames({});
   };
 
   const openCreateModal = () => {
@@ -229,6 +236,7 @@ function ProvidersSection() {
     setDefaultModel(p.default_model ?? "");
     setModelFilter("");
     setIsDefault(p.is_default);
+    setModalDisplayNames({ ...(p.model_display_names ?? {}) });
     setModalOpen(true);
   };
 
@@ -313,9 +321,16 @@ function ProvidersSection() {
   });
 
   const allFormModels = cleanModelIds([...customModels, ...catalogModels]);
+  const formDisplayMap = getUniqueModelDisplayMap(allFormModels, modalDisplayNames);
   const enabledFormModels = allFormModels.filter((m) => enabledSelection.includes(m));
   const filteredFormModels = modelFilter.trim()
-    ? allFormModels.filter((m) => m.toLowerCase().includes(modelFilter.toLowerCase()))
+    ? allFormModels.filter((m) => {
+        const q = modelFilter.toLowerCase();
+        return (
+          m.toLowerCase().includes(q) ||
+          (formDisplayMap[m] ?? "").toLowerCase().includes(q)
+        );
+      })
     : allFormModels;
 
   const handleAddCustomModel = () => {
@@ -352,11 +367,15 @@ function ProvidersSection() {
     if (!editingProvider) return;
     setModalSyncing(true);
     try {
-      const res = await apiFetch<{ models: string[]; source: string }>(
-        `/providers/${editingProvider.id}/discover-models`,
-        { method: "POST" }
-      );
+      const res = await apiFetch<{
+        models: string[];
+        display_names?: Record<string, string>;
+        source: string;
+      }>(`/providers/${editingProvider.id}/discover-models`, { method: "POST" });
       setCatalogModels(res.models);
+      if (res.display_names) {
+        setModalDisplayNames((prev) => ({ ...prev, ...res.display_names }));
+      }
       qc.invalidateQueries({ queryKey: ["providers"] });
       toast.success(`Synced ${res.models.length} models`, `Source: ${res.source}`);
     } catch (err) {
@@ -442,9 +461,15 @@ function ProvidersSection() {
             <div className="space-y-3">
               {providers.map((p) => {
                 const activeModels = getProviderEnabledModels(p);
+                const labelMap = getUniqueModelDisplayMap(activeModels, p.model_display_names);
                 const totalCount = cleanModelIds([...(p.custom_models ?? []), ...p.models]).length;
-                const previewModels = activeModels.slice(0, 4).join(", ");
-                const prefix = p.default_model ? `Default: ${p.default_model} · ` : "";
+                const previewModels = activeModels
+                  .slice(0, 4)
+                  .map((m) => labelMap[m] ?? formatModelDisplayName(m, p.model_display_names))
+                  .join(", ");
+                const prefix = p.default_model
+                  ? `Default: ${formatModelDisplayName(p.default_model, p.model_display_names)} · `
+                  : "";
                 const countLabel = `${activeModels.length}/${totalCount} enabled`;
                 const subtitleCore = previewModels
                   ? `${prefix}${countLabel}: ${previewModels}`
@@ -456,7 +481,9 @@ function ProvidersSection() {
                   activeModels.length > 4 ? `+${activeModels.length - 4} more` : undefined;
                 const fullTooltip =
                   activeModels.length > 0
-                    ? `${p.base_url ? `${p.base_url} · ` : ""}${activeModels.join(", ")}`
+                    ? `${p.base_url ? `${p.base_url} · ` : ""}${activeModels
+                        .map((m) => labelMap[m] ?? m)
+                        .join(", ")}`
                     : p.base_url ?? undefined;
 
                 return (
@@ -612,7 +639,10 @@ function ProvidersSection() {
               searchable
               options={[
                 { value: "", label: "Auto (first enabled model)" },
-                ...enabledFormModels.map((m) => ({ value: m, label: m })),
+                ...enabledFormModels.map((m) => ({
+                  value: m,
+                  label: formDisplayMap[m] ?? formatModelDisplayName(m, modalDisplayNames),
+                })),
               ]}
               value={defaultModel}
               onChange={(e) => setDefaultModel(e.target.value)}
@@ -671,7 +701,7 @@ function ProvidersSection() {
                   <Chip
                     key={m}
                     tone="brand"
-                    label={m}
+                    label={formDisplayMap[m] ?? formatModelDisplayName(m, modalDisplayNames)}
                     trailing={
                       <IconButton
                         label={`Remove ${m}`}
@@ -753,11 +783,14 @@ function ProvidersSection() {
                         const isCustom = customModels.includes(modelId);
                         const isDefModel = defaultModel === modelId;
                         return (
-                          <div key={modelId} className="px-3 py-2">
+                          <div key={modelId} className="px-3 py-2" title={modelId}>
                             <Checkbox
                               checked={isChecked}
                               onChange={(checked) => handleToggleModel(modelId, checked)}
-                              label={modelId}
+                              label={
+                                formDisplayMap[modelId] ??
+                                formatModelDisplayName(modelId, modalDisplayNames)
+                              }
                               trailing={
                                 <div className="flex items-center gap-1.5">
                                   {isCustom && <Badge tone="brand">Custom</Badge>}
@@ -1657,10 +1690,17 @@ function DeepResearchSettingsSection() {
                     {readerModels.length > 0 ? (
                       <Select
                         label="Reader Model"
-                        options={[
-                          { value: "", label: "Select model..." },
-                          ...readerModels.map((m) => ({ value: m, label: m })),
-                        ]}
+                        options={(() => {
+                          const p = enabledProviders.find((item) => item.id === activeReaderPid);
+                          const labels = getUniqueModelDisplayMap(
+                            readerModels,
+                            p?.model_display_names
+                          );
+                          return [
+                            { value: "", label: "Select model..." },
+                            ...readerModels.map((m) => ({ value: m, label: labels[m] ?? m })),
+                          ];
+                        })()}
                         value={activeReaderModel}
                         onChange={(e) => setReaderModelId(e.target.value)}
                       />
@@ -1695,10 +1735,17 @@ function DeepResearchSettingsSection() {
                     {writerModels.length > 0 ? (
                       <Select
                         label="Planner + Writer Model"
-                        options={[
-                          { value: "", label: "Select model..." },
-                          ...writerModels.map((m) => ({ value: m, label: m })),
-                        ]}
+                        options={(() => {
+                          const p = enabledProviders.find((item) => item.id === activeWriterPid);
+                          const labels = getUniqueModelDisplayMap(
+                            writerModels,
+                            p?.model_display_names
+                          );
+                          return [
+                            { value: "", label: "Select model..." },
+                            ...writerModels.map((m) => ({ value: m, label: labels[m] ?? m })),
+                          ];
+                        })()}
                         value={activeWriterModel}
                         onChange={(e) => setWriterModelId(e.target.value)}
                       />

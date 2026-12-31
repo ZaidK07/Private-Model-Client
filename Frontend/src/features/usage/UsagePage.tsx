@@ -35,11 +35,16 @@ import {
   toast,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
+import {
+  buildProviderDisplayNameMap,
+  formatModelDisplayName,
+} from "@/lib/providerModels";
 import type {
   FetchAllModelPricingResponse,
   FetchModelPricingResult,
   ModelPricingDeleteResponse,
   ModelPricingMutateResponse,
+  ProviderConfig,
   UsageBreakdownItem,
   UsageEvent,
   UsageSummary,
@@ -81,6 +86,14 @@ export function UsagePage() {
     queryFn: () => apiFetch<UsageEvent[]>("/usage/events?limit=30"),
   });
 
+  const { data: providers } = useQuery({
+    queryKey: ["providers"],
+    queryFn: () => apiFetch<ProviderConfig[]>("/providers"),
+  });
+
+  const displayNames = buildProviderDisplayNameMap(providers);
+  const prettyName = (id: string) => formatModelDisplayName(id, displayNames);
+
   const invalidateUsage = () => {
     void queryClient.invalidateQueries({ queryKey: ["usage-summary"] });
     void queryClient.invalidateQueries({ queryKey: ["usage-events"] });
@@ -104,7 +117,7 @@ export function UsagePage() {
       invalidateUsage();
       if (res.status === "updated" && res.pricing) {
         toast.success(
-          `Updated price for ${res.model_id}`,
+          `Updated price for ${prettyName(res.model_id)}`,
           `${formatRate(res.pricing.input_per_1m_usd)} in / ${formatRate(res.pricing.output_per_1m_usd)} out per 1M · recalculated ${res.updated_events} events` +
             (res.updated_jobs > 0 ? ` & ${res.updated_jobs} research jobs` : "")
         );
@@ -125,11 +138,11 @@ export function UsagePage() {
         }
       } else if (res.status === "not_found") {
         toast.info(
-          `No price found for ${res.model_id}`,
+          `No price found for ${prettyName(res.model_id)}`,
           res.message ?? "You can set the price manually using the edit button."
         );
       } else {
-        toast.error(`Failed to fetch price for ${res.model_id}`, res.message ?? undefined);
+        toast.error(`Failed to fetch price for ${prettyName(res.model_id)}`, res.message ?? undefined);
       }
     },
     onError: (err: Error) => {
@@ -182,7 +195,7 @@ export function UsagePage() {
     onSuccess: (res) => {
       invalidateUsage();
       toast.success(
-        `Saved price for ${res.pricing.model_id}`,
+        `Saved price for ${prettyName(res.pricing.model_id)}`,
         `Recalculated ${res.updated_events} events` +
           (res.updated_jobs > 0 ? ` & ${res.updated_jobs} research jobs` : "")
       );
@@ -202,7 +215,7 @@ export function UsagePage() {
     onSuccess: (res) => {
       invalidateUsage();
       toast.success(
-        `Cleared price for ${res.model_id}`,
+        `Cleared price for ${prettyName(res.model_id)}`,
         `Reset ${res.updated_events} events` +
           (res.updated_jobs > 0 ? ` & ${res.updated_jobs} research jobs` : "") +
           " to $0.00"
@@ -422,8 +435,11 @@ export function UsagePage() {
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <p className="truncate font-medium text-[var(--text-heading)]">
-                                {m.key}
+                              <p
+                                title={m.key}
+                                className="truncate font-medium text-[var(--text-heading)]"
+                              >
+                                {prettyName(m.key)}
                               </p>
                               {m.has_pricing ? (
                                 <button
@@ -457,8 +473,8 @@ export function UsagePage() {
                               ${Number(m.estimated_cost_usd).toFixed(4)}
                             </Badge>
                             <IconButton
-                              label={`Search web for ${m.key} price`}
-                              title={`Search web for ${m.key} price`}
+                              label={`Search web for ${prettyName(m.key)} price`}
+                              title={`Search web for ${prettyName(m.key)} price`}
                               variant="secondary"
                               size="sm"
                               disabled={fetchAllMutation.isPending || isFetchingThis}
@@ -475,8 +491,8 @@ export function UsagePage() {
                               }
                             />
                             <IconButton
-                              label={`Edit price for ${m.key}`}
-                              title={`Edit price for ${m.key}`}
+                              label={`Edit price for ${prettyName(m.key)}`}
+                              title={`Edit price for ${prettyName(m.key)}`}
                               variant="ghost"
                               size="sm"
                               icon={<Pencil className="h-3.5 w-3.5" />}
@@ -521,8 +537,11 @@ export function UsagePage() {
                           Number(ev.estimated_cost_usd) === 0;
                         return (
                           <TableRow key={ev.id}>
-                            <TableCell className="font-medium text-[var(--text-heading)]">
-                              {ev.model_id}
+                            <TableCell
+                              title={ev.model_id}
+                              className="font-medium text-[var(--text-heading)]"
+                            >
+                              {prettyName(ev.model_id)}
                             </TableCell>
                             <TableCell>
                               <Badge tone="neutral">{ev.call_type}</Badge>
@@ -554,8 +573,12 @@ export function UsagePage() {
       <Modal
         open={editingModel !== null}
         onClose={() => setEditingModel(null)}
-        title={editingModel ? `Pricing for ${editingModel.key}` : "Model Pricing"}
-        description="Stored per-account USD rates per 1M tokens. Saving recalculates all historical usage and research costs."
+        title={editingModel ? `Pricing for ${prettyName(editingModel.key)}` : "Model Pricing"}
+        description={
+          editingModel
+            ? `Model ID: ${editingModel.key} · Stored USD per 1M tokens. Saving recalculates all historical usage and research costs.`
+            : "Stored per-account USD rates per 1M tokens. Saving recalculates all historical usage and research costs."
+        }
         footer={
           <div className="flex w-full items-center justify-between gap-2">
             <div>

@@ -29,7 +29,11 @@ import {
   StatCard,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
-import { getProviderEnabledModels } from "@/lib/providerModels";
+import {
+  buildProviderDisplayNameMap,
+  formatModelDisplayName,
+  getProviderEnabledModels,
+} from "@/lib/providerModels";
 import type {
   AccountMemory,
   Agent,
@@ -507,8 +511,11 @@ export function DashboardPage() {
                   return (
                     <div key={m.key} className="space-y-1.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium text-[var(--text-heading)]">
-                          {m.key}
+                        <span
+                          title={m.key}
+                          className="truncate font-medium text-[var(--text-heading)]"
+                        >
+                          {formatModelDisplayName(m.key, buildProviderDisplayNameMap(providers))}
                         </span>
                         <span className="shrink-0 font-mono text-[11px] text-[var(--text-muted)]">
                           {m.requests} reqs
@@ -577,8 +584,14 @@ export function DashboardPage() {
                 events.map((ev) => (
                   <div key={ev.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-[var(--text-heading)]">
-                        {ev.model_id}
+                      <p
+                        title={ev.model_id}
+                        className="truncate font-medium text-[var(--text-heading)]"
+                      >
+                        {formatModelDisplayName(
+                          ev.model_id,
+                          buildProviderDisplayNameMap(providers)
+                        )}
                       </p>
                       <p className="text-[11px] text-[var(--text-muted)]">
                         {ev.call_type} · {ev.latency_ms}ms

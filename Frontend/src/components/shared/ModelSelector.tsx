@@ -1,5 +1,5 @@
 import { Select } from "@/components/ui";
-import { getProviderEnabledModels } from "@/lib/providerModels";
+import { getProviderEnabledModels, getUniqueModelDisplayMap } from "@/lib/providerModels";
 import type { ProviderConfig } from "@/types/api";
 
 export function ModelSelector({
@@ -17,12 +17,13 @@ export function ModelSelector({
     .filter((p) => p.is_enabled)
     .map((p) => ({ provider: p, models: getProviderEnabledModels(p) }))
     .filter((entry) => entry.models.length > 0);
-  const options = enabled.flatMap(({ provider: p, models }) =>
-    models.map((m) => ({
+  const options = enabled.flatMap(({ provider: p, models }) => {
+    const labelMap = getUniqueModelDisplayMap(models, p.model_display_names);
+    return models.map((m) => ({
       value: `${p.id}::${m}`,
-      label: m,
-    }))
-  );
+      label: labelMap[m] ?? m,
+    }));
+  });
 
   if (options.length === 0) {
     return (

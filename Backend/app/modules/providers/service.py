@@ -116,6 +116,13 @@ async def update_provider(
     if "enabled_models" in updates:
         raw_enabled = updates.pop("enabled_models")
         row.enabled_models_json = clean_model_ids(raw_enabled)
+    if "model_display_names" in updates:
+        raw_names = updates.pop("model_display_names") or {}
+        row.model_display_names_json = {
+            str(k).strip(): str(v).strip()
+            for k, v in raw_names.items()
+            if str(k).strip() and str(v).strip()
+        }
     if "default_model" in updates:
         row.default_model = (updates.pop("default_model") or "").strip() or None
     if "base_url" in updates:
@@ -142,6 +149,7 @@ async def discover_provider_models(db: AsyncSession, provider_id: UUID) -> Disco
     api_key = decrypt_secret(row.encrypted_api_key, aid) if row.encrypted_api_key else ""
 
     discovered: list[str] = []
+    display_names: dict[str, str] = {}
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             if row.provider_type in {"openai", "openai_compatible"}:
@@ -150,13 +158,15 @@ async def discover_provider_models(db: AsyncSession, provider_id: UUID) -> Disco
                 resp = await client.get(f"{base}/models", headers=headers)
                 if resp.status_code == 200:
                     data = resp.json()
-                    discovered = sorted(
-                        {
-                            str(m["id"])
-                            for m in data.get("data", [])
-                            if isinstance(m, dict) and m.get("id")
-                        }
-                    )[:100]
+                    items = [
+                        m for m in data.get("data", []) if isinstance(m, dict) and m.get("id")
+                    ]
+                    discovered = sorted({str(m["id"]) for m in items})[:100]
+                    for m in items:
+                        mid = str(m["id"])
+                        raw_name = str(m.get("name") or m.get("display_name") or "").strip()
+                        if raw_name and raw_name != mid and mid in discovered:
+                            display_names[mid] = raw_name
             elif row.provider_type == "mistral":
                 resp = await client.get(
                     "https://api.mistral.ai/v1/models",
@@ -164,9 +174,15 @@ async def discover_provider_models(db: AsyncSession, provider_id: UUID) -> Disco
                 )
                 if resp.status_code == 200:
                     data = resp.json()
-                    discovered = sorted(
-                        {str(m["id"]) for m in data.get("data", []) if m.get("id")}
-                    )[:100]
+                    items = [
+                        m for m in data.get("data", []) if isinstance(m, dict) and m.get("id")
+                    ]
+                    discovered = sorted({str(m["id"]) for m in items})[:100]
+                    for m in items:
+                        mid = str(m["id"])
+                        raw_name = str(m.get("name") or "").strip()
+                        if raw_name and raw_name != mid and mid in discovered:
+                            display_names[mid] = raw_name
             elif row.provider_type == "google":
                 resp = await client.get(
                     "https://generativelanguage.googleapis.com/v1beta/models",
@@ -174,13 +190,21 @@ async def discover_provider_models(db: AsyncSession, provider_id: UUID) -> Disco
                 )
                 if resp.status_code == 200:
                     data = resp.json()
+                    items = [
+                        m
+                        for m in data.get("models", [])
+                        if isinstance(m, dict)
+                        and m.get("name")
+                        and "generateContent" in m.get("supportedGenerationMethods", [])
+                    ]
                     discovered = sorted(
-                        {
-                            str(m["name"]).replace("models/", "")
-                            for m in data.get("models", [])
-                            if "generateContent" in m.get("supportedGenerationMethods", [])
-                        }
+                        {str(m["name"]).replace("models/", "") for m in items}
                     )[:100]
+                    for m in items:
+                        mid = str(m["name"]).replace("models/", "")
+                        raw_name = str(m.get("displayName") or "").strip()
+                        if raw_name and raw_name != mid and mid in discovered:
+                            display_names[mid] = raw_name
             elif row.provider_type == "anthropic":
                 resp = await client.get(
                     "https://api.anthropic.com/v1/models",
@@ -188,19 +212,37 @@ async def discover_provider_models(db: AsyncSession, provider_id: UUID) -> Disco
                 )
                 if resp.status_code == 200:
                     data = resp.json()
-                    discovered = sorted(
-                        {str(m["id"]) for m in data.get("data", []) if m.get("id")}
-                    )[:100]
+                    items = [
+                        m for m in data.get("data", []) if isinstance(m, dict) and m.get("id")
+                    ]
+                    discovered = sorted({str(m["id"]) for m in items})[:100]
+                    for m in items:
+                        mid = str(m["id"])
+                        raw_name = str(m.get("display_name") or "").strip()
+                        if raw_name and raw_name != mid and mid in discovered:
+                            display_names[mid] = raw_name
     except httpx.HTTPError:
         discovered = []
 
     if discovered:
         row.models_json = discovered
+        if display_names:
+            merged = dict(row.model_display_names_json or {})
+            merged.update(display_names)
+            row.model_display_names_json = merged
         await db.flush()
-        return DiscoveredModelsResponse(models=discovered, source="live_api")
+        return DiscoveredModelsResponse(
+            models=discovered,
+            display_names=dict(row.model_display_names_json or {}),
+            source="live_api",
+        )
 
     fallback = row.models_json or DEFAULT_MODELS_BY_PROVIDER.get(row.provider_type, [])
-    return DiscoveredModelsResponse(models=list(fallback), source="fallback_catalog")
+    return DiscoveredModelsResponse(
+        models=list(fallback),
+        display_names=dict(row.model_display_names_json or {}),
+        source="fallback_catalog",
+    )
 
 
 async def get_or_create_tool_settings(db: AsyncSession) -> AccountToolSettings:

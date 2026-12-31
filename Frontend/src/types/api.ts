@@ -40,6 +40,7 @@ export interface ProviderConfig {
   models: string[];
   custom_models: string[];
   enabled_models: string[];
+  model_display_names?: Record<string, string>;
   default_model: string | null;
   active_models: string[];
   is_default: boolean;

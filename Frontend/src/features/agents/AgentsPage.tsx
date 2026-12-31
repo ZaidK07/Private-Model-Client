@@ -25,7 +25,11 @@ import {
   toast,
 } from "@/components/ui";
 import { apiFetch, authorizedFetchRaw } from "@/lib/api";
-import { getProviderEnabledModels } from "@/lib/providerModels";
+import {
+  buildProviderDisplayNameMap,
+  getProviderEnabledModels,
+  getUniqueModelDisplayMap,
+} from "@/lib/providerModels";
 import type {
   Agent,
   Chat,
@@ -373,24 +377,34 @@ export function AgentsPage() {
               }}
             />
             <Select
-              label="Default Model ID"
+              label="Default Model"
               searchable
-              options={[
-                { value: "", label: "Use provider default" },
-                ...(providerId
+              options={(() => {
+                const selectedProv = providerId
+                  ? providers.find((p) => p.id === providerId)
+                  : undefined;
+                const modelList = providerId
                   ? getProviderEnabledModels(
-                      providers.find((p) => p.id === providerId) ??
+                      selectedProv ??
                         ({
                           models: [],
                           custom_models: [],
                           enabled_models: [],
                           active_models: [],
                         } as unknown as ProviderConfig)
-                    ).map((m) => ({ value: m, label: m }))
+                    )
                   : Array.from(
                       new Set(providers.filter((p) => p.is_enabled).flatMap(getProviderEnabledModels))
-                    ).map((m) => ({ value: m, label: m }))),
-              ]}
+                    );
+                const nameMap = selectedProv
+                  ? selectedProv.model_display_names
+                  : buildProviderDisplayNameMap(providers);
+                const labels = getUniqueModelDisplayMap(modelList, nameMap);
+                return [
+                  { value: "", label: "Use provider default" },
+                  ...modelList.map((m) => ({ value: m, label: labels[m] ?? m })),
+                ];
+              })()}
               value={modelId}
               onChange={(e) => setModelId(e.target.value)}
             />

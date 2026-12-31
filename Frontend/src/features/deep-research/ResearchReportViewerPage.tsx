@@ -29,6 +29,7 @@ import {
   Tabs,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
+import { formatModelDisplayName } from "@/lib/providerModels";
 import type { ResearchReportDetail, ResearchSource } from "@/types/api";
 import { formatRelativeDate, formatTokens, formatUsd } from "./utils";
 
@@ -87,7 +88,7 @@ export function ResearchReportViewerPage() {
     <div className="flex h-full flex-col overflow-hidden">
       <PageHeader
         title={report.title}
-        subtitle={`Completed ${formatRelativeDate(report.completed_at ?? report.created_at)} · Reader: ${report.reader_model_id} · Writer: ${report.writer_model_id}`}
+        subtitle={`Completed ${formatRelativeDate(report.completed_at ?? report.created_at)} · Reader: ${formatModelDisplayName(report.reader_model_id)} · Writer: ${formatModelDisplayName(report.writer_model_id)}`}
         actions={
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <Link to="/research/reports">

@@ -38,6 +38,7 @@ import {
   toast,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
+import { formatModelDisplayName } from "@/lib/providerModels";
 import { streamSseGet } from "@/lib/sse";
 import type {
   BlueprintSection,
@@ -833,7 +834,8 @@ export function ResearchJobsPage() {
                     <Settings className="h-3.5 w-3.5" />
                     {isConfigured ? (
                       <span>
-                        {settings?.reader_model_id} → {settings?.writer_model_id}
+                        {formatModelDisplayName(settings?.reader_model_id ?? "")} →{" "}
+                        {formatModelDisplayName(settings?.writer_model_id ?? "")}
                       </span>
                     ) : (
                       <span>Model settings</span>
@@ -874,8 +876,12 @@ export function ResearchJobsPage() {
 
               {activeJob && (
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="hidden md:inline text-[11px] text-[var(--text-muted)]">
-                    {activeJob.reader_model_id} → {activeJob.writer_model_id}
+                  <span
+                    title={`${activeJob.reader_model_id} → ${activeJob.writer_model_id}`}
+                    className="hidden md:inline text-[11px] text-[var(--text-muted)]"
+                  >
+                    {formatModelDisplayName(activeJob.reader_model_id)} →{" "}
+                    {formatModelDisplayName(activeJob.writer_model_id)}
                   </span>
                   <Link to={`/research/logs?job_id=${activeJob.id}`}>
                     <Button
@@ -924,7 +930,7 @@ export function ResearchJobsPage() {
                     <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 space-y-2">
                       <ThinkingIndicator label="Drafting your research blueprint..." />
                       <p className="text-xs text-[var(--text-muted)]">
-                        Using <strong>{activeJob.writer_model_id}</strong> to break your topic into sections and search queries.
+                        Using <strong>{formatModelDisplayName(activeJob.writer_model_id)}</strong> to break your topic into sections and search queries.
                       </p>
                     </div>
                   ) : activeJob.blueprint_json ? (

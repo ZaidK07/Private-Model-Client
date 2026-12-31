@@ -14,6 +14,7 @@ import {
   Switch,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
+import { formatModelDisplayName } from "@/lib/providerModels";
 import type { ResearchJobSummary, ResearchLogsPage } from "@/types/api";
 import { LOG_CATEGORIES, LOG_LEVEL_TONE, formatRelativeDate } from "./utils";
 
@@ -188,7 +189,7 @@ export function ResearchLogsPage() {
                           <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
                             {formatRelativeDate(log.created_at)}
                             {log.duration_ms !== null ? ` · ${log.duration_ms}ms` : ""}
-                            {log.model_id ? ` · ${log.model_id}` : ""}
+                            {log.model_id ? ` · ${formatModelDisplayName(log.model_id)}` : ""}
                             {(log.input_tokens || log.output_tokens)
                               ? ` · ${log.input_tokens ?? 0} in / ${log.output_tokens ?? 0} out tok`
                               : ""}
