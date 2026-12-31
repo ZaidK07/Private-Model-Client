@@ -17,7 +17,7 @@ from app.common.llm import build_chat_model
 from app.common.tenant import bind_tenant_context, set_postgres_rls_context
 from app.modules.deep_research.models import ResearchJob, ResearchLog, ResearchSource
 from app.modules.providers.models import AccountToolSettings, ProviderConfig
-from app.modules.usage.service import estimate_token_cost_usd, record_usage_event
+from app.modules.usage.service import compute_model_cost_usd, record_usage_event
 from app.tools import ToolRuntimeContext
 from app.tools.web_extract import extract_url_content
 from app.tools.web_search import run_web_search
@@ -470,7 +470,12 @@ async def _record_llm_cost(
         job.writer_input_tokens += max(0, input_tokens)
         job.writer_output_tokens += max(0, output_tokens)
 
-    cost = estimate_token_cost_usd(model_id, input_tokens, output_tokens)
+    cost = await compute_model_cost_usd(
+        db,
+        model_id=model_id,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+    )
     job.estimated_cost_usd = Decimal(job.estimated_cost_usd) + cost
 
     await record_usage_event(

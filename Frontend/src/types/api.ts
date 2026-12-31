@@ -66,10 +66,19 @@ export interface ToolSettings {
 
 export interface UsageBreakdownItem {
   key: string;
+  provider_type?: string | null;
   requests: number;
   input_tokens: number;
   output_tokens: number;
+  reasoning_tokens?: number;
   estimated_cost_usd: string;
+  has_pricing?: boolean;
+  input_per_1m_usd?: string | null;
+  output_per_1m_usd?: string | null;
+  pricing_source?: string | null;
+  pricing_source_url?: string | null;
+  pricing_source_note?: string | null;
+  pricing_fetched_at?: string | null;
 }
 
 export interface UsageDailyItem {
@@ -88,9 +97,52 @@ export interface UsageSummary {
   total_cached_tokens: number;
   total_reasoning_tokens: number;
   total_cost_usd: string;
+  unpriced_models_count: number;
   by_model: UsageBreakdownItem[];
   by_provider: UsageBreakdownItem[];
   daily: UsageDailyItem[];
+}
+
+export interface ModelPricing {
+  id: string;
+  model_id: string;
+  provider_type: string | null;
+  input_per_1m_usd: string;
+  output_per_1m_usd: string;
+  source: string;
+  source_url: string | null;
+  source_note: string | null;
+  fetched_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ModelPricingMutateResponse {
+  pricing: ModelPricing;
+  updated_events: number;
+  updated_jobs: number;
+}
+
+export interface ModelPricingDeleteResponse {
+  deleted: boolean;
+  model_id: string;
+  updated_events: number;
+  updated_jobs: number;
+}
+
+export interface FetchModelPricingResult {
+  status: "updated" | "not_found" | "error";
+  model_id: string;
+  pricing: ModelPricing | null;
+  message: string | null;
+  updated_events: number;
+  updated_jobs: number;
+}
+
+export interface FetchAllModelPricingResponse {
+  results: FetchModelPricingResult[];
+  updated_count: number;
+  failed_count: number;
 }
 
 export interface Chat {

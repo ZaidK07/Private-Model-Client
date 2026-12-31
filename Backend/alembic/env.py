@@ -24,7 +24,7 @@ from app.modules.knowledge.models import KnowledgeChunk, KnowledgeDocument  # no
 from app.modules.mcp.models import McpServerConfig  # noqa: F401
 from app.modules.memory.models import AccountMemory  # noqa: F401
 from app.modules.providers.models import AccountToolSettings, ProviderConfig  # noqa: F401
-from app.modules.usage.models import UsageEvent  # noqa: F401
+from app.modules.usage.models import ModelPricing, UsageEvent  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
