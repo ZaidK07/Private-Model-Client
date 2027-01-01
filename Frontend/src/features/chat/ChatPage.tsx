@@ -102,6 +102,8 @@ export function ChatPage() {
   const [selectedAgentId, setSelectedAgentId] = useState("");
   const userPickedAgentForNewChatRef = useRef(false);
   const userPickedModelForNewChatRef = useRef(false);
+  const syncedAgentChatIdRef = useRef<string | null>(null);
+  const syncedModelChatIdRef = useRef<string | null>(null);
   const prevChatIdRef = useRef<string | undefined>(chatId);
 
   const [isStreaming, setIsStreaming] = useState(false);
@@ -262,6 +264,8 @@ export function ChatPage() {
   const resetNewChatDefaults = () => {
     userPickedAgentForNewChatRef.current = false;
     userPickedModelForNewChatRef.current = false;
+    syncedAgentChatIdRef.current = null;
+    syncedModelChatIdRef.current = null;
     const defaultAgent = agents.find((a) => a.is_default);
     setSelectedAgentId(defaultAgent?.id ?? "");
     if (providers.length > 0) {
@@ -300,15 +304,42 @@ export function ChatPage() {
     }
 
     if (chatId) {
-      if (chatDetail?.chat.agent_id !== undefined) {
+      if (!chatDetail || chatDetail.chat.id !== chatId) return;
+
+      if (syncedAgentChatIdRef.current !== chatId) {
+        syncedAgentChatIdRef.current = chatId;
         setSelectedAgentId(chatDetail.chat.agent_id ?? "");
       }
-      if (chatDetail?.chat.provider_id && chatDetail?.chat.model_id) {
-        setSelectedProviderId(chatDetail.chat.provider_id);
-        setSelectedModelId(chatDetail.chat.model_id);
-        return;
+
+      if (syncedModelChatIdRef.current !== chatId) {
+        if (chatDetail.chat.provider_id && chatDetail.chat.model_id) {
+          const enabledProviders = providers.filter(
+            (p) => p.is_enabled && getProviderEnabledModels(p).length > 0
+          );
+          const chatModelStillEnabled =
+            providers.length === 0 ||
+            enabledProviders.some(
+              (p) =>
+                p.id === chatDetail.chat.provider_id &&
+                getProviderEnabledModels(p).includes(chatDetail.chat.model_id!)
+            );
+          if (chatModelStillEnabled) {
+            syncedModelChatIdRef.current = chatId;
+            setSelectedProviderId(chatDetail.chat.provider_id);
+            setSelectedModelId(chatDetail.chat.model_id);
+            return;
+          }
+        }
+        if (providers.length > 0) {
+          syncedModelChatIdRef.current = chatId;
+          const chatAgent = agents.find((a) => a.id === chatDetail.chat.agent_id);
+          applyProviderDefaultsForNewChat(chatAgent);
+        }
       }
-    } else if (!userPickedAgentForNewChatRef.current) {
+      return;
+    }
+
+    if (!userPickedAgentForNewChatRef.current) {
       const defaultAgent = agents.find((a) => a.is_default);
       setSelectedAgentId(defaultAgent?.id ?? "");
     }
@@ -317,7 +348,7 @@ export function ChatPage() {
       const enabledProviders = providers.filter(
         (p) => p.is_enabled && getProviderEnabledModels(p).length > 0
       );
-      if (!chatId && !userPickedModelForNewChatRef.current) {
+      if (!userPickedModelForNewChatRef.current) {
         const defaultAgent = !userPickedAgentForNewChatRef.current
           ? agents.find((a) => a.is_default)
           : agents.find((a) => a.id === selectedAgentId);
@@ -534,6 +565,9 @@ export function ChatPage() {
       }
     };
 
+    const reqProviderId = selectedProviderId || undefined;
+    const reqModelId = selectedModelId || undefined;
+
     try {
       await streamSsePost(
         `/chats/${opts.targetChatId}/messages/stream`,
@@ -542,12 +576,26 @@ export function ChatPage() {
           parent_id: opts.parentId ?? undefined,
           regenerate_from_message_id: opts.regenerateFromMessageId,
           attachment_file_ids: opts.attachmentIds ?? [],
-          provider_id: selectedProviderId || undefined,
-          model_id: selectedModelId || undefined,
+          provider_id: reqProviderId,
+          model_id: reqModelId,
           agent_id: selectedAgentId || undefined,
         },
         (evt) => {
           if (evt.event === "run_started") {
+            if (reqProviderId || reqModelId) {
+              qc.setQueryData<ChatDetail>(["chat", opts.targetChatId], (prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      chat: {
+                        ...prev.chat,
+                        ...(reqProviderId ? { provider_id: reqProviderId } : {}),
+                        ...(reqModelId ? { model_id: reqModelId } : {}),
+                      },
+                    }
+                  : prev
+              );
+            }
             const serverUserMsg = evt.data.user_message as ChatMessage | undefined;
             if (serverUserMsg?.id) {
               upsertMessageInCache(opts.targetChatId, serverUserMsg);
@@ -1349,7 +1397,11 @@ export function ChatPage() {
                 providerId={selectedProviderId}
                 modelId={selectedModelId}
                 onChange={(pid, mid) => {
-                  if (!chatId) userPickedModelForNewChatRef.current = true;
+                  if (chatId) {
+                    syncedModelChatIdRef.current = chatId;
+                  } else {
+                    userPickedModelForNewChatRef.current = true;
+                  }
                   setSelectedProviderId(pid);
                   setSelectedModelId(mid);
                 }}
