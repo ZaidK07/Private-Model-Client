@@ -486,3 +486,87 @@ export interface ResearchLogsPage {
   limit: number;
   offset: number;
 }
+
+export interface DashboardSpendCard {
+  total_requests: number;
+  total_cost_display: string;
+  avg_cost_per_request_display: string;
+  models_used_count: number;
+}
+
+export interface DashboardTokenCard {
+  total_tokens: number;
+  input_tokens: number;
+  output_tokens: number;
+  input_share_pct: number;
+  output_share_pct: number;
+}
+
+export interface DashboardConversationsCard {
+  total_count: number;
+  pinned_count: number;
+  agents_count: number;
+}
+
+export interface DashboardInfrastructureCard {
+  enabled_models_count: number;
+  active_providers_count: number;
+  knowledge_docs_count: number;
+  mcp_servers_count: number;
+}
+
+export interface DashboardMemoryStats {
+  version_label: string;
+  citation_count: number;
+}
+
+export interface DashboardDailyActivityItem {
+  date: string;
+  total_tokens: number;
+  estimated_cost_display: string;
+  bar_pct: number;
+}
+
+export interface DashboardRecentChatItem {
+  id: string;
+  title: string;
+  is_pinned: boolean;
+}
+
+export interface DashboardTopModelItem {
+  model_id: string;
+  display_name: string;
+  requests: number;
+  bar_pct: number;
+}
+
+export interface DashboardAgentItem {
+  id: string;
+  name: string;
+  avatar_emoji: string;
+  is_default: boolean;
+  tools_label: string;
+}
+
+export interface DashboardRecentActivityItem {
+  id: string;
+  model_id: string;
+  display_name: string;
+  call_type: string;
+  latency_ms: number;
+  estimated_cost_display: string;
+}
+
+export interface DashboardOverview {
+  days: number;
+  spend: DashboardSpendCard;
+  tokens: DashboardTokenCard;
+  conversations: DashboardConversationsCard;
+  infrastructure: DashboardInfrastructureCard;
+  memory: DashboardMemoryStats;
+  daily_activity: DashboardDailyActivityItem[];
+  recent_chats: DashboardRecentChatItem[];
+  top_models: DashboardTopModelItem[];
+  agents: DashboardAgentItem[];
+  recent_activity: DashboardRecentActivityItem[];
+}

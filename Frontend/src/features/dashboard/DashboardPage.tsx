@@ -29,84 +29,16 @@ import {
   StatCard,
 } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
-import {
-  buildProviderDisplayNameMap,
-  formatModelDisplayName,
-  getProviderEnabledModels,
-} from "@/lib/providerModels";
-import type {
-  AccountMemory,
-  Agent,
-  Chat,
-  KnowledgeDocument,
-  McpServerConfig,
-  ProviderConfig,
-  UsageEvent,
-  UsageSummary,
-} from "@/types/api";
+import type { DashboardOverview } from "@/types/api";
 
 export function DashboardPage() {
   const navigate = useNavigate();
   const [days, setDays] = useState("30");
 
-  const { data: summary, isLoading: summaryLoading } = useQuery({
-    queryKey: ["usage-summary", days],
-    queryFn: () => apiFetch<UsageSummary>(`/usage/summary?days=${days}`),
+  const { data: dashboard, isLoading } = useQuery({
+    queryKey: ["dashboard", days],
+    queryFn: () => apiFetch<DashboardOverview>(`/dashboard?days=${days}`),
   });
-  const { data: events = [] } = useQuery({
-    queryKey: ["usage-events-dash"],
-    queryFn: () => apiFetch<UsageEvent[]>("/usage/events?limit=6"),
-  });
-  const { data: chats = [] } = useQuery({
-    queryKey: ["chats"],
-    queryFn: () => apiFetch<Chat[]>("/chats"),
-  });
-  const { data: agents = [] } = useQuery({
-    queryKey: ["agents"],
-    queryFn: () => apiFetch<Agent[]>("/agents"),
-  });
-  const { data: providers = [] } = useQuery({
-    queryKey: ["providers"],
-    queryFn: () => apiFetch<ProviderConfig[]>("/providers"),
-  });
-  const { data: mcpServers = [] } = useQuery({
-    queryKey: ["mcp-servers"],
-    queryFn: () => apiFetch<McpServerConfig[]>("/mcp"),
-  });
-  const { data: memory } = useQuery({
-    queryKey: ["memory"],
-    queryFn: () => apiFetch<AccountMemory>("/memory"),
-  });
-  const { data: kbDocs = [] } = useQuery({
-    queryKey: ["knowledge-docs-all"],
-    queryFn: () => apiFetch<KnowledgeDocument[]>("/knowledge"),
-  });
-
-  const totalTokens = (summary?.total_input_tokens ?? 0) + (summary?.total_output_tokens ?? 0);
-  const inputShare =
-    totalTokens > 0 ? Math.round(((summary?.total_input_tokens ?? 0) / totalTokens) * 100) : 50;
-  const outputShare = totalTokens > 0 ? 100 - inputShare : 50;
-
-  const pinnedCount = chats.filter((c) => c.is_pinned).length;
-  const enabledProviders = providers.filter((p) => p.is_enabled).length;
-  const totalModels = providers.reduce(
-    (sum, p) => sum + getProviderEnabledModels(p).length,
-    0
-  );
-  const totalCost = Number(summary?.total_cost_usd ?? 0);
-  const avgCostPerReq =
-    summary && summary.total_requests > 0 ? totalCost / summary.total_requests : 0;
-
-  const maxDailyTokens = Math.max(
-    1,
-    ...(summary?.daily.map((d) => d.input_tokens + d.output_tokens) ?? [1])
-  );
-  const maxModelTokens = Math.max(
-    1,
-    ...(summary?.by_model.map((m) => m.input_tokens + m.output_tokens) ?? [1])
-  );
-
-  const citationMatches = memory?.content_md.match(/\[chat:[0-9a-fA-F-]{36}[^\]]*\]/g) ?? [];
 
   return (
     <div className="min-h-full bg-[var(--bg-canvas)]">
@@ -171,7 +103,7 @@ export function DashboardPage() {
         </div>
 
         {/* Sample 4-Column .kpi-grid Cards */}
-        {summaryLoading ? (
+        {isLoading ? (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Skeleton className="h-56" />
             <Skeleton className="h-56" />
@@ -193,23 +125,23 @@ export function DashboardPage() {
                 </div>
 
                 <div className="text-[24px] font-bold text-[var(--text-heading)] tabular-nums leading-tight">
-                  ${totalCost.toFixed(4)}
+                  {dashboard?.spend.total_cost_display ?? "$0.0000"}
                 </div>
                 <p className="text-[11px] text-[var(--text-muted)] mt-0.5 mb-4">
-                  Across {summary?.total_requests ?? 0} model requests
+                  Across {dashboard?.spend.total_requests ?? 0} model requests
                 </p>
 
                 <div className="space-y-2 text-xs mt-auto">
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--text-muted)]">Avg Cost / Req</span>
                     <strong className="font-semibold text-[var(--text-heading)] tabular-nums">
-                      ${avgCostPerReq.toFixed(5)}
+                      {dashboard?.spend.avg_cost_per_request_display ?? "$0.00000"}
                     </strong>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--text-muted)]">Models Used</span>
                     <strong className="font-semibold text-[var(--text-heading)] tabular-nums">
-                      {summary?.by_model.length ?? 0}
+                      {dashboard?.spend.models_used_count ?? 0}
                     </strong>
                   </div>
                 </div>
@@ -243,26 +175,32 @@ export function DashboardPage() {
                 </div>
 
                 <div className="text-[24px] font-bold text-[var(--text-heading)] tabular-nums leading-tight">
-                  {totalTokens.toLocaleString()}
+                  {(dashboard?.tokens.total_tokens ?? 0).toLocaleString()}
                 </div>
 
                 {/* Segmented Progress Bar matching .overview-summary-progress */}
                 <div className="my-3 flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-track)]">
-                  <div className="h-full bg-[var(--kpi-blue-bar)]" style={{ width: `${inputShare}%` }} />
-                  <div className="h-full bg-[var(--kpi-teal-bar)]" style={{ width: `${outputShare}%` }} />
+                  <div
+                    className="h-full bg-[var(--kpi-blue-bar)]"
+                    style={{ width: `${dashboard?.tokens.input_share_pct ?? 50}%` }}
+                  />
+                  <div
+                    className="h-full bg-[var(--kpi-teal-bar)]"
+                    style={{ width: `${dashboard?.tokens.output_share_pct ?? 50}%` }}
+                  />
                 </div>
 
                 <div className="space-y-2 text-xs mt-auto">
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--text-muted)]">Input Tokens</span>
                     <strong className="font-semibold text-[var(--kpi-blue-fg)] tabular-nums">
-                      {(summary?.total_input_tokens ?? 0).toLocaleString()}
+                      {(dashboard?.tokens.input_tokens ?? 0).toLocaleString()}
                     </strong>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--text-muted)]">Output Tokens</span>
                     <strong className="font-semibold text-[var(--kpi-teal-fg)] tabular-nums">
-                      {(summary?.total_output_tokens ?? 0).toLocaleString()}
+                      {(dashboard?.tokens.output_tokens ?? 0).toLocaleString()}
                     </strong>
                   </div>
                 </div>
@@ -296,7 +234,7 @@ export function DashboardPage() {
                 </div>
 
                 <div className="text-[24px] font-bold text-[var(--text-heading)] tabular-nums leading-tight">
-                  {chats.length}
+                  {dashboard?.conversations.total_count ?? 0}
                 </div>
                 <p className="text-[11px] text-[var(--text-muted)] mt-0.5 mb-4">
                   Branched &amp; memory-linked threads
@@ -306,13 +244,13 @@ export function DashboardPage() {
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--text-muted)]">Pinned Threads</span>
                     <strong className="font-semibold text-[var(--text-heading)] tabular-nums">
-                      {pinnedCount}
+                      {dashboard?.conversations.pinned_count ?? 0}
                     </strong>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--text-muted)]">Custom Agents</span>
                     <strong className="font-semibold text-[var(--text-heading)] tabular-nums">
-                      {agents.length}
+                      {dashboard?.conversations.agents_count ?? 0}
                     </strong>
                   </div>
                 </div>
@@ -346,23 +284,23 @@ export function DashboardPage() {
                 </div>
 
                 <div className="text-[24px] font-bold text-[var(--text-heading)] tabular-nums leading-tight">
-                  {totalModels}
+                  {dashboard?.infrastructure.enabled_models_count ?? 0}
                 </div>
                 <p className="text-[11px] text-[var(--text-muted)] mt-0.5 mb-4">
-                  Available across {enabledProviders} active provider(s)
+                  Available across {dashboard?.infrastructure.active_providers_count ?? 0} active provider(s)
                 </p>
 
                 <div className="space-y-2 text-xs mt-auto">
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--text-muted)]">Knowledge Docs</span>
                     <strong className="font-semibold text-[var(--text-heading)] tabular-nums">
-                      {kbDocs.length}
+                      {dashboard?.infrastructure.knowledge_docs_count ?? 0}
                     </strong>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--text-muted)]">MCP Servers</span>
                     <strong className="font-semibold text-[var(--text-heading)] tabular-nums">
-                      {mcpServers.length}
+                      {dashboard?.infrastructure.mcp_servers_count ?? 0}
                     </strong>
                   </div>
                 </div>
@@ -400,32 +338,28 @@ export function DashboardPage() {
             </Badge>
           </CardHeader>
           <CardBody className="space-y-3">
-            {!summary?.daily.length ? (
+            {!dashboard?.daily_activity.length ? (
               <div className="py-10 text-center text-xs text-[var(--text-muted)]">
                 No token activity recorded in this window yet. Start a conversation to populate charts.
               </div>
             ) : (
               <div className="space-y-3">
-                {summary.daily.slice(-10).map((d) => {
-                  const total = d.input_tokens + d.output_tokens;
-                  const pct = Math.max(4, Math.round((total / maxDailyTokens) * 100));
-                  return (
-                    <div key={d.date} className="space-y-1 text-xs">
-                      <div className="flex justify-between">
-                        <span className="font-mono text-[var(--text-heading)]">{d.date}</span>
-                        <span className="text-[var(--text-muted)] tabular-nums">
-                          {total.toLocaleString()} tok · ${Number(d.estimated_cost_usd).toFixed(4)}
-                        </span>
-                      </div>
-                      <div className="h-2 rounded-full bg-[var(--bg-track)] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[var(--brand-primary)] transition-all"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+                {dashboard.daily_activity.map((d) => (
+                  <div key={d.date} className="space-y-1 text-xs">
+                    <div className="flex justify-between">
+                      <span className="font-mono text-[var(--text-heading)]">{d.date}</span>
+                      <span className="text-[var(--text-muted)] tabular-nums">
+                        {d.total_tokens.toLocaleString()} tok · {d.estimated_cost_display}
+                      </span>
                     </div>
-                  );
-                })}
+                    <div className="h-2 rounded-full bg-[var(--bg-track)] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[var(--brand-primary)] transition-all"
+                        style={{ width: `${d.bar_pct}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </CardBody>
@@ -434,25 +368,25 @@ export function DashboardPage() {
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
             label="Living Memory"
-            value={memory ? `v${memory.version}` : "Ready"}
+            value={dashboard?.memory.version_label ?? "Ready"}
             icon={<Brain className="h-4.5 w-4.5" />}
             tone="success"
           />
           <StatCard
             label="Chat Citations"
-            value={citationMatches.length}
+            value={dashboard?.memory.citation_count ?? 0}
             icon={<MessageSquare className="h-4.5 w-4.5" />}
             tone="brand"
           />
           <StatCard
             label="Active Providers"
-            value={enabledProviders}
+            value={dashboard?.infrastructure.active_providers_count ?? 0}
             icon={<KeyRound className="h-4.5 w-4.5" />}
             tone="neutral"
           />
           <StatCard
             label="MCP Servers"
-            value={mcpServers.length}
+            value={dashboard?.infrastructure.mcp_servers_count ?? 0}
             icon={<Activity className="h-4.5 w-4.5" />}
             tone="warning"
           />
@@ -467,12 +401,12 @@ export function DashboardPage() {
               <MessageSquare className="h-4 w-4 text-[var(--brand-text)]" />
             </CardHeader>
             <CardBody className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)] !py-2">
-              {chats.length === 0 ? (
+              {!dashboard?.recent_chats.length ? (
                 <p className="py-8 text-center text-xs text-[var(--text-muted)]">
                   No conversations yet.
                 </p>
               ) : (
-                chats.slice(0, 6).map((c) => (
+                dashboard.recent_chats.map((c) => (
                   <div
                     key={c.id}
                     onClick={() => navigate(`/chat/${c.id}`)}
@@ -500,36 +434,32 @@ export function DashboardPage() {
               <Cpu className="h-4 w-4 text-[var(--kpi-teal-fg)]" />
             </CardHeader>
             <CardBody className="flex-1 overflow-y-auto space-y-3 !py-3">
-              {!summary?.by_model.length ? (
+              {!dashboard?.top_models.length ? (
                 <p className="py-8 text-center text-xs text-[var(--text-muted)]">
                   No model usage recorded yet.
                 </p>
               ) : (
-                summary.by_model.slice(0, 6).map((m) => {
-                  const tok = m.input_tokens + m.output_tokens;
-                  const pct = Math.max(6, Math.round((tok / maxModelTokens) * 100));
-                  return (
-                    <div key={m.key} className="space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          title={m.key}
-                          className="truncate font-medium text-[var(--text-heading)]"
-                        >
-                          {formatModelDisplayName(m.key, buildProviderDisplayNameMap(providers))}
-                        </span>
-                        <span className="shrink-0 font-mono text-[11px] text-[var(--text-muted)]">
-                          {m.requests} reqs
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full rounded-full bg-[var(--bg-track)] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[var(--kpi-teal-bar)]"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+                dashboard.top_models.map((m) => (
+                  <div key={m.model_id} className="space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        title={m.model_id}
+                        className="truncate font-medium text-[var(--text-heading)]"
+                      >
+                        {m.display_name}
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] text-[var(--text-muted)]">
+                        {m.requests} reqs
+                      </span>
                     </div>
-                  );
-                })
+                    <div className="h-1.5 w-full rounded-full bg-[var(--bg-track)] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[var(--kpi-teal-bar)]"
+                        style={{ width: `${m.bar_pct}%` }}
+                      />
+                    </div>
+                  </div>
+                ))
               )}
             </CardBody>
           </Card>
@@ -541,12 +471,12 @@ export function DashboardPage() {
               <Bot className="h-4 w-4 text-[var(--kpi-orange-fg)]" />
             </CardHeader>
             <CardBody className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)] !py-2">
-              {agents.length === 0 ? (
+              {!dashboard?.agents.length ? (
                 <p className="py-8 text-center text-xs text-[var(--text-muted)]">
                   No custom agents created yet.
                 </p>
               ) : (
-                agents.slice(0, 6).map((a) => (
+                dashboard.agents.map((a) => (
                   <div
                     key={a.id}
                     onClick={() => navigate("/agents")}
@@ -562,9 +492,7 @@ export function DashboardPage() {
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {a.is_default && <Badge tone="success">Primary</Badge>}
-                      <Badge tone="neutral">
-                        {a.enabled_tools === null ? "All" : `${a.enabled_tools.length}`}
-                      </Badge>
+                      <Badge tone="neutral">{a.tools_label}</Badge>
                     </div>
                   </div>
                 ))
@@ -579,29 +507,26 @@ export function DashboardPage() {
               <Activity className="h-4 w-4 text-[var(--kpi-cyan-fg)]" />
             </CardHeader>
             <CardBody className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)] !py-2">
-              {events.length === 0 ? (
+              {!dashboard?.recent_activity.length ? (
                 <p className="py-8 text-center text-xs text-[var(--text-muted)]">
                   No recent events yet.
                 </p>
               ) : (
-                events.map((ev) => (
+                dashboard.recent_activity.map((ev) => (
                   <div key={ev.id} className="flex items-center justify-between gap-2 py-2.5 text-xs">
                     <div className="min-w-0">
                       <p
                         title={ev.model_id}
                         className="truncate font-medium text-[var(--text-heading)]"
                       >
-                        {formatModelDisplayName(
-                          ev.model_id,
-                          buildProviderDisplayNameMap(providers)
-                        )}
+                        {ev.display_name}
                       </p>
                       <p className="text-[11px] text-[var(--text-muted)]">
                         {ev.call_type} · {ev.latency_ms}ms
                       </p>
                     </div>
                     <span className="shrink-0 font-mono text-[11px] text-[var(--accent-success)] font-medium">
-                      ${Number(ev.estimated_cost_usd).toFixed(4)}
+                      {ev.estimated_cost_display}
                     </span>
                   </div>
                 ))
