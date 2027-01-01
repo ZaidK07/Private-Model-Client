@@ -240,6 +240,7 @@ export interface Agent {
   enabled_tools: string[] | null;
   enabled_mcp_ids: string[];
   memory_enabled: boolean;
+  is_default: boolean;
   created_at: string;
   updated_at: string;
 }

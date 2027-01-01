@@ -560,9 +560,12 @@ export function DashboardPage() {
                         {a.name}
                       </span>
                     </div>
-                    <Badge tone="neutral">
-                      {a.enabled_tools === null ? "All" : `${a.enabled_tools.length}`}
-                    </Badge>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {a.is_default && <Badge tone="success">Primary</Badge>}
+                      <Badge tone="neutral">
+                        {a.enabled_tools === null ? "All" : `${a.enabled_tools.length}`}
+                      </Badge>
+                    </div>
                   </div>
                 ))
               )}

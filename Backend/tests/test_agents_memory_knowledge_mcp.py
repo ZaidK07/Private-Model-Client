@@ -211,3 +211,87 @@ async def test_knowledge_hybrid_search_and_mcp_bridge(db_session: AsyncSession) 
         assert mcp_tools[0].name == "mcp__github__create_issue"
         assert mcp_tools[0].name in approval_names
         assert isinstance(UUID(str(srv.id)), UUID)
+
+
+async def test_primary_agent_exclusivity_isolation_and_new_chat_default(
+    client: AsyncClient,
+) -> None:
+    tok1 = await _register(client, "primary1@example.com")
+    tok2 = await _register(client, "primary2@example.com")
+    h1 = {"Authorization": f"Bearer {tok1}"}
+    h2 = {"Authorization": f"Bearer {tok2}"}
+
+    # Create first primary agent for user 1
+    a1 = await client.post(
+        "/api/v1/agents",
+        headers=h1,
+        json={"name": "Primary One", "default_model_id": "gpt-4o", "is_default": True},
+    )
+    assert a1.status_code == 201
+    a1_id = a1.json()["id"]
+    assert a1.json()["is_default"] is True
+
+    # Create second primary agent for user 1 -> first must be unset
+    a2 = await client.post(
+        "/api/v1/agents",
+        headers=h1,
+        json={"name": "Primary Two", "default_model_id": "gpt-4o-mini", "is_default": True},
+    )
+    assert a2.status_code == 201
+    a2_id = a2.json()["id"]
+    assert a2.json()["is_default"] is True
+
+    listed1 = await client.get("/api/v1/agents", headers=h1)
+    assert listed1.status_code == 200
+    rows1 = listed1.json()
+    assert rows1[0]["id"] == a2_id
+    assert rows1[0]["is_default"] is True
+    assert next(r for r in rows1 if r["id"] == a1_id)["is_default"] is False
+
+    # User 2 sets their own primary agent -> must not affect user 1
+    b1 = await client.post(
+        "/api/v1/agents",
+        headers=h2,
+        json={"name": "User2 Primary", "is_default": True},
+    )
+    assert b1.status_code == 201
+    b1_id = b1.json()["id"]
+    assert (await client.get(f"/api/v1/agents/{a2_id}", headers=h1)).json()["is_default"] is True
+
+    # PATCH switches primary back to a1
+    patched = await client.patch(f"/api/v1/agents/{a1_id}", headers=h1, json={"is_default": True})
+    assert patched.status_code == 200
+    assert patched.json()["is_default"] is True
+    assert (await client.get(f"/api/v1/agents/{a2_id}", headers=h1)).json()["is_default"] is False
+
+    # New chat omitting agent_id uses user 1's primary agent and default_model_id
+    chat_auto = await client.post("/api/v1/chats", headers=h1, json={"title": "Auto Primary"})
+    assert chat_auto.status_code == 201
+    assert chat_auto.json()["agent_id"] == a1_id
+    assert chat_auto.json()["model_id"] == "gpt-4o"
+
+    # Explicit null opts out to Default Assistant
+    chat_opt_out = await client.post(
+        "/api/v1/chats", headers=h1, json={"title": "Plain Chat", "agent_id": None}
+    )
+    assert chat_opt_out.status_code == 201
+    assert chat_opt_out.json()["agent_id"] is None
+
+    # Explicit other agent overrides primary
+    chat_explicit = await client.post(
+        "/api/v1/chats", headers=h1, json={"title": "Explicit Chat", "agent_id": a2_id}
+    )
+    assert chat_explicit.status_code == 201
+    assert chat_explicit.json()["agent_id"] == a2_id
+
+    # User 2's new chat uses user 2's primary agent
+    chat_u2 = await client.post("/api/v1/chats", headers=h2, json={})
+    assert chat_u2.status_code == 201
+    assert chat_u2.json()["agent_id"] == b1_id
+
+    # Unsetting primary clears it so future chats have agent_id = None
+    unset = await client.patch(f"/api/v1/agents/{a1_id}", headers=h1, json={"is_default": False})
+    assert unset.status_code == 200 and unset.json()["is_default"] is False
+    chat_after_unset = await client.post("/api/v1/chats", headers=h1, json={})
+    assert chat_after_unset.status_code == 201
+    assert chat_after_unset.json()["agent_id"] is None

@@ -16,6 +16,7 @@ class AgentCreate(BaseModel):
     enabled_tools: list[str] | None = None
     enabled_mcp_ids: list[UUID] = Field(default_factory=list)
     memory_enabled: bool = True
+    is_default: bool = False
 
 
 class AgentUpdate(BaseModel):
@@ -30,6 +31,7 @@ class AgentUpdate(BaseModel):
     enabled_tools: list[str] | None = None
     enabled_mcp_ids: list[UUID] | None = None
     memory_enabled: bool | None = None
+    is_default: bool | None = None
 
 
 class AgentRead(BaseModel):
@@ -47,6 +49,7 @@ class AgentRead(BaseModel):
     enabled_tools: list[str] | None
     enabled_mcp_ids: list[UUID]
     memory_enabled: bool
+    is_default: bool
     created_at: datetime
     updated_at: datetime
 
@@ -65,6 +68,7 @@ class AgentRead(BaseModel):
             enabled_tools=row.enabled_tools_json,  # type: ignore[attr-defined]
             enabled_mcp_ids=[UUID(x) for x in (row.enabled_mcp_ids_json or [])],  # type: ignore[attr-defined]
             memory_enabled=row.memory_enabled,  # type: ignore[attr-defined]
+            is_default=row.is_default,  # type: ignore[attr-defined]
             created_at=row.created_at,  # type: ignore[attr-defined]
             updated_at=row.updated_at,  # type: ignore[attr-defined]
         )

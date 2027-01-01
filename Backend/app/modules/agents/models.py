@@ -27,3 +27,4 @@ class Agent(Base, UUIDPrimaryKeyMixin, TenantMixin, TimestampMixin):
     enabled_tools_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     enabled_mcp_ids_json: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     memory_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

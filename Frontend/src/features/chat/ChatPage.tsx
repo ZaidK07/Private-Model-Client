@@ -100,6 +100,9 @@ export function ChatPage() {
   const [selectedProviderId, setSelectedProviderId] = useState("");
   const [selectedModelId, setSelectedModelId] = useState("");
   const [selectedAgentId, setSelectedAgentId] = useState("");
+  const userPickedAgentForNewChatRef = useRef(false);
+  const userPickedModelForNewChatRef = useRef(false);
+  const prevChatIdRef = useRef<string | undefined>(chatId);
 
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingThinking, setStreamingThinking] = useState("");
@@ -225,20 +228,115 @@ export function ChatPage() {
     enabled: Boolean(chatId),
   });
 
+  const applyProviderDefaultsForNewChat = (agent: Agent | undefined) => {
+    const enabledProviders = providers.filter(
+      (p) => p.is_enabled && getProviderEnabledModels(p).length > 0
+    );
+    const agentProv = agent?.default_provider_id
+      ? enabledProviders.find((p) => p.id === agent.default_provider_id)
+      : undefined;
+    if (agentProv) {
+      const enabledModels = getProviderEnabledModels(agentProv);
+      const agentModel =
+        agent?.default_model_id && enabledModels.includes(agent.default_model_id)
+          ? agent.default_model_id
+          : getProviderDefaultModel(agentProv);
+      if (agentModel) {
+        setSelectedProviderId(agentProv.id);
+        setSelectedModelId(agentModel);
+        return true;
+      }
+    }
+    const def = enabledProviders.find((p) => p.is_default) ?? enabledProviders[0];
+    const defModel = def ? getProviderDefaultModel(def) : "";
+    if (def && defModel) {
+      setSelectedProviderId(def.id);
+      setSelectedModelId(defModel);
+    } else {
+      setSelectedProviderId("");
+      setSelectedModelId("");
+    }
+    return false;
+  };
+
+  const resetNewChatDefaults = () => {
+    userPickedAgentForNewChatRef.current = false;
+    userPickedModelForNewChatRef.current = false;
+    const defaultAgent = agents.find((a) => a.is_default);
+    setSelectedAgentId(defaultAgent?.id ?? "");
+    if (providers.length > 0) {
+      applyProviderDefaultsForNewChat(defaultAgent);
+    }
+  };
+
+  const handleSelectAgentForNewChat = (nextAgentId: string) => {
+    userPickedAgentForNewChatRef.current = true;
+    setSelectedAgentId(nextAgentId);
+    if (!nextAgentId) return;
+    const agent = agents.find((a) => a.id === nextAgentId);
+    if (!agent?.default_provider_id) return;
+    const prov = providers.find((p) => p.id === agent.default_provider_id && p.is_enabled);
+    if (!prov) return;
+    const enabledModels = getProviderEnabledModels(prov);
+    const nextModel =
+      agent.default_model_id && enabledModels.includes(agent.default_model_id)
+        ? agent.default_model_id
+        : getProviderDefaultModel(prov);
+    if (nextModel) {
+      userPickedModelForNewChatRef.current = true;
+      setSelectedProviderId(prov.id);
+      setSelectedModelId(nextModel);
+    }
+  };
+
   // Initialize default provider, model & agent selection
   useEffect(() => {
-    if (chatDetail?.chat.agent_id !== undefined) {
-      setSelectedAgentId(chatDetail.chat.agent_id ?? "");
-    }
-    if (chatDetail?.chat.provider_id && chatDetail?.chat.model_id) {
-      setSelectedProviderId(chatDetail.chat.provider_id);
-      setSelectedModelId(chatDetail.chat.model_id);
+    const transitionedToNewChat = prevChatIdRef.current !== undefined && !chatId;
+    prevChatIdRef.current = chatId;
+
+    if (transitionedToNewChat) {
+      resetNewChatDefaults();
       return;
     }
+
+    if (chatId) {
+      if (chatDetail?.chat.agent_id !== undefined) {
+        setSelectedAgentId(chatDetail.chat.agent_id ?? "");
+      }
+      if (chatDetail?.chat.provider_id && chatDetail?.chat.model_id) {
+        setSelectedProviderId(chatDetail.chat.provider_id);
+        setSelectedModelId(chatDetail.chat.model_id);
+        return;
+      }
+    } else if (!userPickedAgentForNewChatRef.current) {
+      const defaultAgent = agents.find((a) => a.is_default);
+      setSelectedAgentId(defaultAgent?.id ?? "");
+    }
+
     if (providers.length > 0) {
       const enabledProviders = providers.filter(
         (p) => p.is_enabled && getProviderEnabledModels(p).length > 0
       );
+      if (!chatId && !userPickedModelForNewChatRef.current) {
+        const defaultAgent = !userPickedAgentForNewChatRef.current
+          ? agents.find((a) => a.is_default)
+          : agents.find((a) => a.id === selectedAgentId);
+        const agentProv = defaultAgent?.default_provider_id
+          ? enabledProviders.find((p) => p.id === defaultAgent.default_provider_id)
+          : undefined;
+        if (agentProv) {
+          const enabledModels = getProviderEnabledModels(agentProv);
+          const agentModel =
+            defaultAgent?.default_model_id && enabledModels.includes(defaultAgent.default_model_id)
+              ? defaultAgent.default_model_id
+              : getProviderDefaultModel(agentProv);
+          if (agentModel) {
+            setSelectedProviderId(agentProv.id);
+            setSelectedModelId(agentModel);
+            return;
+          }
+        }
+      }
       const currentValid = enabledProviders.some(
         (p) =>
           p.id === selectedProviderId &&
@@ -257,7 +355,7 @@ export function ChatPage() {
         }
       }
     }
-  }, [chatDetail, providers, selectedProviderId, selectedModelId]);
+  }, [chatId, chatDetail, agents, providers, selectedProviderId, selectedModelId]);
 
   useEffect(() => {
     setPromptOverrideDraft(chatDetail?.chat.system_prompt_override ?? "");
@@ -956,6 +1054,7 @@ export function ChatPage() {
             leftIcon={<MessageSquarePlus className="h-4 w-4" />}
             onClick={() => {
               setEditingParentId(null);
+              resetNewChatDefaults();
               navigate("/chat");
             }}
           >
@@ -1024,11 +1123,11 @@ export function ChatPage() {
                       { value: "", label: "Default Assistant" },
                       ...agents.map((a) => ({
                         value: a.id,
-                        label: a.name,
+                        label: a.is_default ? `${a.name} (Primary)` : a.name,
                       })),
                     ]}
                     value={selectedAgentId}
-                    onChange={(e) => setSelectedAgentId(e.target.value)}
+                    onChange={(e) => handleSelectAgentForNewChat(e.target.value)}
                     className="!h-8.5 !border-transparent !bg-transparent hover:!bg-[var(--bg-hover)] !px-3 !text-[13px] font-medium"
                   />
                 </div>
@@ -1250,6 +1349,7 @@ export function ChatPage() {
                 providerId={selectedProviderId}
                 modelId={selectedModelId}
                 onChange={(pid, mid) => {
+                  if (!chatId) userPickedModelForNewChatRef.current = true;
                   setSelectedProviderId(pid);
                   setSelectedModelId(mid);
                 }}

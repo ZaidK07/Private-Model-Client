@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, FileText, MessageSquare, Plus, Search, Settings2, Trash2, Upload } from "lucide-react";
+import { Bot, FileText, MessageSquare, Plus, Search, Settings2, Star, Trash2, Upload } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   AgentIcon,
@@ -57,6 +57,7 @@ export function AgentsPage() {
   const [modelId, setModelId] = useState("");
   const [temperature, setTemperature] = useState("");
   const [memoryEnabled, setMemoryEnabled] = useState(true);
+  const [isDefault, setIsDefault] = useState(false);
   const [enabledTools, setEnabledTools] = useState<string[]>([]);
   const [allToolsEnabled, setAllToolsEnabled] = useState(true);
   const [enabledMcpIds, setEnabledMcpIds] = useState<string[]>([]);
@@ -93,6 +94,7 @@ export function AgentsPage() {
     setModelId("");
     setTemperature("");
     setMemoryEnabled(true);
+    setIsDefault(false);
     setAllToolsEnabled(true);
     setEnabledTools(toolsCatalog.map((t) => t.name));
     setEnabledMcpIds([]);
@@ -109,6 +111,7 @@ export function AgentsPage() {
     setModelId(agent.default_model_id ?? "");
     setTemperature(agent.temperature !== null ? String(agent.temperature) : "");
     setMemoryEnabled(agent.memory_enabled);
+    setIsDefault(agent.is_default);
     setAllToolsEnabled(agent.enabled_tools === null);
     setEnabledTools(agent.enabled_tools ?? toolsCatalog.map((t) => t.name));
     setEnabledMcpIds(agent.enabled_mcp_ids);
@@ -126,6 +129,7 @@ export function AgentsPage() {
         default_model_id: modelId || null,
         temperature: temperature ? Number(temperature) : null,
         memory_enabled: memoryEnabled,
+        is_default: isDefault,
         enabled_tools: allToolsEnabled ? null : enabledTools,
         enabled_mcp_ids: enabledMcpIds,
       };
@@ -152,6 +156,24 @@ export function AgentsPage() {
       setDeleteTarget(null);
       toast.info("Agent deleted");
     },
+  });
+
+  const setPrimaryMutation = useMutation({
+    mutationFn: ({ id, is_default }: { id: string; is_default: boolean }) =>
+      apiFetch<Agent>(`/agents/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_default }),
+      }),
+    onSuccess: (updated) => {
+      qc.invalidateQueries({ queryKey: ["agents"] });
+      toast.success(
+        updated.is_default
+          ? `${updated.name} set as primary agent`
+          : `${updated.name} removed as primary agent`
+      );
+    },
+    onError: (err) =>
+      toast.error("Failed to update primary agent", err instanceof Error ? err.message : undefined),
   });
 
   const startChatWithAgent = async (agent: Agent) => {
@@ -258,6 +280,23 @@ export function AgentsPage() {
                     </span>
                     <div className="flex items-center gap-1">
                       <IconButton
+                        label={a.is_default ? "Remove as primary agent" : "Set as primary agent"}
+                        size="sm"
+                        icon={
+                          <Star
+                            className={`h-4 w-4 ${
+                              a.is_default
+                                ? "fill-[var(--accent-success)] text-[var(--accent-success)]"
+                                : ""
+                            }`}
+                          />
+                        }
+                        disabled={setPrimaryMutation.isPending}
+                        onClick={() =>
+                          setPrimaryMutation.mutate({ id: a.id, is_default: !a.is_default })
+                        }
+                      />
+                      <IconButton
                         label="Configure agent"
                         size="sm"
                         icon={<Settings2 className="h-4 w-4" />}
@@ -283,6 +322,7 @@ export function AgentsPage() {
                   </div>
 
                   <div className="flex flex-wrap gap-1.5 pt-1">
+                    {a.is_default && <Badge tone="success">Primary</Badge>}
                     <Badge tone="brand">
                       {a.enabled_tools === null
                         ? "All built-in tools"
@@ -425,6 +465,13 @@ export function AgentsPage() {
             onChange={setMemoryEnabled}
             showStateLabel
             label="Enable Living Markdown Memory & Chat Recall"
+          />
+
+          <Switch
+            checked={isDefault}
+            onChange={setIsDefault}
+            showStateLabel
+            label="Set as primary agent for new conversations"
           />
 
           <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-3">

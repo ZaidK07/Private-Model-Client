@@ -28,6 +28,7 @@ from app.common.sse import format_sse
 from app.common.tenant import bind_tenant_context, current_account_id, set_postgres_rls_context
 from app.modules.accounts.models import Account
 from app.modules.agents.models import Agent
+from app.modules.agents.service import get_default_agent
 from app.modules.chats.models import Chat, Message, ToolApproval
 from app.modules.chats.schemas import (
     ChatCreate,
@@ -141,12 +142,25 @@ async def list_chats(
 
 async def create_chat(db: AsyncSession, payload: ChatCreate) -> Chat:
     aid = _require_account_id()
+    agent_id = payload.agent_id
+    provider_id = payload.provider_id
+    model_id = payload.model_id
+
+    if "agent_id" not in payload.model_fields_set and agent_id is None:
+        default_agent = await get_default_agent(db)
+        if default_agent is not None:
+            agent_id = default_agent.id
+            if provider_id is None:
+                provider_id = default_agent.default_provider_id
+            if model_id is None:
+                model_id = default_agent.default_model_id
+
     chat = Chat(
         account_id=aid,
         title=(payload.title or "New Chat").strip() or "New Chat",
-        agent_id=payload.agent_id,
-        provider_id=payload.provider_id,
-        model_id=payload.model_id,
+        agent_id=agent_id,
+        provider_id=provider_id,
+        model_id=model_id,
         system_prompt_override=payload.system_prompt_override,
     )
     db.add(chat)
